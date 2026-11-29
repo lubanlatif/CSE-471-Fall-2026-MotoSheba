@@ -1,0 +1,76 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Sign In" description="Sign in to your MotoSheba account." robots="noindex,nofollow">
+  <section class="max-w-md mx-auto px-4 py-14" x-data="loginForm()">
+    <div class="ein-card p-6 sm:p-8">
+      <h1 class="text-xl font-semibold text-slate-900">Sign in to MotoSheba</h1>
+      <p class="text-sm text-slate-500 mt-1">Access your role dashboard, saved reservations, and applications.</p>
+
+      <div x-show="error" x-cloak class="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="error"></div>
+
+      <form @submit.prevent="submit()" class="mt-6 space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Email</label>
+          <input type="email" x-model="email" required class="ein-input" placeholder="you@example.com" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Password</label>
+          <input type="password" x-model="password" required class="ein-input" placeholder="••••••••" />
+        </div>
+        <button type="submit" :disabled="loading" class="ein-btn ein-btn-primary w-full py-2.5">
+          <span x-text="loading ? 'Signing in...' : 'Sign in'"></span>
+        </button>
+      </form>
+
+      <p class="text-xs text-slate-500 mt-5 text-center">
+        New to MotoSheba? <a href="/register" class="text-slate-900 font-medium underline">Create an account</a>
+      </p>
+
+      <!-- Quick Demo Role Fillers (for prototype testing) -->
+      <div class="mt-6 pt-5 border-t border-slate-200/80">
+        <p class="text-[11px] font-medium text-slate-500 uppercase tracking-wider mb-2.5">Demo Accounts (password: demo1234)</p>
+        <div class="grid grid-cols-2 gap-1.5">
+          <button type="button" @click="fill('buyer@motosheba.com')" class="ein-btn ein-btn-secondary text-xs py-1.5">Buyer</button>
+          <button type="button" @click="fill('seller@motosheba.com')" class="ein-btn ein-btn-secondary text-xs py-1.5">Seller</button>
+          <button type="button" @click="fill('dealer@motosheba.com')" class="ein-btn ein-btn-secondary text-xs py-1.5">Dealer</button>
+          <button type="button" @click="fill('garage@motosheba.com')" class="ein-btn ein-btn-secondary text-xs py-1.5">Garage</button>
+          <button type="button" @click="fill('provider@motosheba.com')" class="ein-btn ein-btn-secondary text-xs py-1.5">Provider (Sim)</button>
+          <button type="button" @click="fill('admin@motosheba.com')" class="ein-btn ein-btn-secondary text-xs py-1.5">Admin</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    function loginForm() {
+      return {
+        email: '',
+        password: '',
+        error: '',
+        loading: false,
+        fill(em) {
+          this.email = em;
+          this.password = 'demo1234';
+        },
+        async submit() {
+          this.error = '';
+          this.loading = true;
+          try {
+            const data = await window.msApi.post('/api/auth/login', { email: this.email, password: this.password });
+            const role = data.user?.role;
+            if (role === 'admin') window.location.href = '/admin-verify';
+            else if (role === 'provider') window.location.href = '/provider-queue';
+            else if (role === 'garage') window.location.href = '/garage-dashboard';
+            else if (role === 'dealer') window.location.href = '/storefront';
+            else window.location.href = '/listings';
+          } catch (err) {
+            this.error = err.message;
+          } finally {
+            this.loading = false;
+          }
+        },
+      };
+    }
+  </script>
+</AppLayout>

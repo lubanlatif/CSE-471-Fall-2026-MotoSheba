@@ -1,0 +1,148 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout
+  title="MotoSheba — Automotive Marketplace, Financing, Insurance & Garages"
+  description="Browse verified vehicles, calculate deterministic auto loans and insurance quotes, book certified garages, and run human-reviewed document checks on MotoSheba."
+>
+  <div x-data="homePage()" x-init="load()">
+    <!-- Minimalist Hero -->
+    <section class="max-w-6xl mx-auto px-4 sm:px-6 pt-10 pb-12">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <div class="lg:col-span-6 space-y-6">
+          <span class="ein-badge">Verified Marketplace &middot; Transparent Math &middot; Human-Reviewed AI</span>
+          <h1 class="text-3xl sm:text-5xl font-semibold tracking-tight text-slate-900 leading-[1.12]">
+            A calmer, verified way to buy, finance, and care for your car.
+          </h1>
+          <p class="text-base text-slate-600 leading-relaxed max-w-xl">
+            Inspect verified vehicles from private sellers and dealers, compute deterministic loan and insurance figures, and book certified workshops — all in one unified platform.
+          </p>
+
+          <!-- Clean Search Bar -->
+          <form @submit.prevent="goSearch()" class="ein-card p-2 flex flex-col sm:flex-row gap-2 max-w-xl">
+            <input
+              type="text"
+              x-model="q"
+              placeholder="Search make, model, or city (e.g. Toyota Crown, Dhaka)"
+              class="flex-1 bg-transparent px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            />
+            <button type="submit" class="ein-btn ein-btn-primary whitespace-nowrap">Browse Vehicles</button>
+          </form>
+
+          <div class="flex flex-wrap gap-3 text-xs text-slate-500 pt-1">
+            <span>Server-side deterministic EMI math</span>
+            <span>&middot;</span>
+            <span>Consent-gated document uploads</span>
+            <span>&middot;</span>
+            <span>Audit-logged governance</span>
+          </div>
+        </div>
+
+        <div class="lg:col-span-6">
+          <div class="ein-card p-2 overflow-hidden">
+            <img
+              src="/images/hero-showroom.jpg"
+              alt="MotoSheba minimalist automotive showroom"
+              width="1280"
+              height="720"
+              fetchpriority="high"
+              decoding="async"
+              class="w-full aspect-[16/10] object-cover rounded-xl"
+            />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 Platform Pillars -->
+    <section class="max-w-6xl mx-auto px-4 sm:px-6 py-8">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <a href="/listings" class="ein-card ein-card-hover p-5 block">
+          <p class="text-xs font-medium text-slate-500 mb-1">Phase 1</p>
+          <h2 class="text-base font-semibold text-slate-900 mb-1.5">Verified Marketplace</h2>
+          <p class="text-xs text-slate-600 leading-relaxed">Search, compare up to 3 vehicles, send inquiries, and track reservation timelines.</p>
+        </a>
+        <a href="/loan-calculator" class="ein-card ein-card-hover p-5 block">
+          <p class="text-xs font-medium text-slate-500 mb-1">Phase 2</p>
+          <h2 class="text-base font-semibold text-slate-900 mb-1.5">Deterministic Financing</h2>
+          <p class="text-xs text-slate-600 leading-relaxed">Transparent EMI formulas with visible assumptions and simulated lender applications.</p>
+        </a>
+        <a href="/insurance-quote" class="ein-card ein-card-hover p-5 block">
+          <p class="text-xs font-medium text-slate-500 mb-1">Phase 2</p>
+          <h2 class="text-base font-semibold text-slate-900 mb-1.5">Motor Insurance</h2>
+          <p class="text-xs text-slate-600 leading-relaxed">Compare simulated policies, prepare claim packets, and track renewals.</p>
+        </a>
+        <a href="/garages" class="ein-card ein-card-hover p-5 block">
+          <p class="text-xs font-medium text-slate-500 mb-1">Phase 2 &amp; 3</p>
+          <h2 class="text-base font-semibold text-slate-900 mb-1.5">Garages &amp; AI Trust</h2>
+          <p class="text-xs text-slate-600 leading-relaxed">Book pre-purchase inspections and review AI-extracted document flags with human oversight.</p>
+        </a>
+      </div>
+    </section>
+
+    <!-- Featured Verified Listings -->
+    <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10">
+      <div class="flex items-end justify-between mb-6">
+        <div>
+          <h2 class="text-xl font-semibold text-slate-900">Featured Vehicles</h2>
+          <p class="text-sm text-slate-500 mt-0.5">Live inventory loaded directly from MongoDB Atlas.</p>
+        </div>
+        <a href="/listings" class="ein-btn ein-btn-secondary text-xs">View all listings</a>
+      </div>
+
+      <div x-show="loading" class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <div class="ein-card h-72 animate-pulse"></div>
+        <div class="ein-card h-72 animate-pulse"></div>
+        <div class="ein-card h-72 animate-pulse"></div>
+      </div>
+
+      <div x-show="!loading" x-cloak class="grid grid-cols-1 md:grid-cols-3 gap-5">
+        <template x-for="car in listings" :key="car._id">
+          <a :href="'/listing?id=' + car._id" class="ein-card ein-card-hover overflow-hidden flex flex-col">
+            <div class="aspect-[16/10] bg-slate-100 overflow-hidden">
+              <img :src="car.imageUrl || '/images/car-sedan.jpg'" :alt="car.title" loading="lazy" decoding="async" class="w-full h-full object-cover" />
+            </div>
+            <div class="p-4 flex-1 flex flex-col justify-between">
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-1.5">
+                  <span class="ein-badge text-[11px] capitalize" x-text="car.condition"></span>
+                  <span class="text-xs text-slate-500" x-text="car.city"></span>
+                </div>
+                <h3 class="font-semibold text-slate-900 text-sm leading-snug mb-1" x-text="car.title"></h3>
+                <p class="text-xs text-slate-500" x-text="car.year + ' · ' + car.fuelType + ' · ' + Number(car.mileageKm || 0).toLocaleString() + ' km'"></p>
+              </div>
+              <div class="mt-4 pt-3 border-t border-slate-200/70 flex items-center justify-between">
+                <span class="font-semibold text-slate-900 tabular-nums text-base" x-text="window.msFmt.bdt(car.price)"></span>
+                <span class="text-xs text-slate-500" x-text="car.sellerVerified ? 'Verified seller' : 'Seller'"></span>
+              </div>
+            </div>
+          </a>
+        </template>
+      </div>
+    </section>
+  </div>
+
+  <script is:inline>
+    function homePage() {
+      return {
+        q: '',
+        listings: [],
+        loading: true,
+        async load() {
+          try {
+            const data = await window.msApi.get('/api/listings?limit=6');
+            this.listings = data.items || [];
+          } catch (e) {
+            console.error(e);
+          } finally {
+            this.loading = false;
+          }
+        },
+        goSearch() {
+          const qs = this.q.trim() ? '?search=' + encodeURIComponent(this.q.trim()) : '';
+          window.location.href = '/listings' + qs;
+        },
+      };
+    }
+  </script>
+</AppLayout>

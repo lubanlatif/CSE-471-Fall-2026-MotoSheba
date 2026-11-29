@@ -1,0 +1,52 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Provider Queue (Simulated)" description="Simulated lender and insurer underwriting console." robots="noindex,nofollow">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="providerQueue()" x-init="load()">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <h1 class="text-2xl font-semibold text-slate-900">Provider Console</h1>
+          <span class="ein-badge ein-badge-sim">Simulated Environment</span>
+        </div>
+        <p class="text-sm text-slate-500">Review incoming finance, insurance, and claim applications. Decisions are simulated for prototype demonstration.</p>
+      </div>
+    </div>
+
+    <div x-show="err" x-cloak class="ein-card p-6 text-sm text-red-700" x-text="err"></div>
+    <div x-show="!err && items.length === 0" x-cloak class="ein-card p-8 text-center text-sm text-slate-500">No applications in the simulated provider queue.</div>
+
+    <div class="space-y-3">
+      <template x-for="app in items" :key="app._id">
+        <div class="ein-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <div class="flex items-center gap-2 mb-1">
+              <span class="ein-badge capitalize" x-text="app.type"></span>
+              <span class="ein-badge ein-badge-sim">Simulated</span>
+              <span class="text-xs font-mono text-slate-500" x-text="app.externalRef"></span>
+            </div>
+            <p class="font-semibold text-sm text-slate-900" x-text="app.applicantName + ' — ' + (app.vehicleTitle || app.policyNumber || 'Application')"></p>
+            <p class="text-xs text-slate-500" x-text="app.providerName + ' · Amount: ' + window.msFmt.bdt(app.requestedAmount)"></p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="ein-badge capitalize" x-text="app.status.replace('_', ' ')"></span>
+            <a :href="'/provider-application?id=' + app._id" class="ein-btn ein-btn-primary text-xs py-1.5">Review</a>
+          </div>
+        </div>
+      </template>
+    </div>
+  </section>
+
+  <script is:inline>
+    function providerQueue() {
+      return {
+        items: [],
+        err: '',
+        async load() {
+          try { const d = await window.msApi.get('/api/provider/queue'); this.items = d.items || []; }
+          catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

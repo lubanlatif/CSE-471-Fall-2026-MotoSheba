@@ -1,0 +1,147 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="SOS Quick Response & Live Tracking" description="One-tap emergency roadside dispatch with GPS coordinates and live mechanic ETA tracking." active="health">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="sosPage()" x-init="load()">
+    <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">SOS Roadside Dispatch &amp; Live Tracking</h1>
+        <p class="text-sm text-slate-500 mt-0.5">Capture live GPS coordinates, dispatch the nearest verified rescue unit, and track mechanic ETA.</p>
+      </div>
+      <a href="/technician" class="ein-btn ein-btn-secondary text-xs">Technician Companion</a>
+    </div>
+
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- One-Tap SOS Form -->
+      <form @submit.prevent="dispatchSos()" class="ein-card p-6 lg:col-span-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-semibold text-slate-900">Request Emergency Help</h2>
+          <span class="ein-badge ein-badge-err">24/7 Protocol</span>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Emergency Type</label>
+          <select x-model="form.issueType" class="ein-input">
+            <option value="Tow Truck Needed">Tow Truck Needed</option>
+            <option value="Dead Battery / Jump Start">Dead Battery / Jump Start</option>
+            <option value="Flat Tire Assistance">Flat Tire Assistance</option>
+            <option value="Engine Overheat / Breakdown">Engine Overheat / Breakdown</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Vehicle</label>
+          <input type="text" x-model="form.vehicleInfo" required placeholder="e.g. 2023 Toyota Crown (DHAKA METRO-GA-39-4821)" class="ein-input" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Landmark / Road Note</label>
+          <input type="text" x-model="form.locationNote" required placeholder="e.g. Near Gulshan 2 Circle" class="ein-input" />
+        </div>
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between text-xs">
+          <span class="font-mono text-slate-600" x-text="'GPS: ' + form.lat.toFixed(4) + ', ' + form.lng.toFixed(4)"></span>
+          <button type="button" @click="captureGps()" class="ein-btn ein-btn-secondary text-xs py-1">Use My GPS</button>
+        </div>
+        <button type="submit" :disabled="sending" class="ein-btn ein-btn-primary w-full py-2.5">
+          <span x-text="sending ? 'Dispatching nearest unit...' : 'Trigger One-Tap SOS Dispatch'"></span>
+        </button>
+      </form>
+
+      <!-- Live Geolocation Tracking Panel -->
+      <div class="lg:col-span-7 space-y-4">
+        <div x-show="active" x-cloak class="ein-card p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="ein-badge ein-badge-warn capitalize mb-1.5" x-text="(active?.status || '').replace('_', ' ')"></span>
+              <h2 class="text-base font-semibold text-slate-900" x-text="active?.assignedUnit"></h2>
+              <p class="text-xs text-slate-500" x-text="active?.technicianName + ' · ' + active?.technicianPhone"></p>
+            </div>
+            <div class="text-right">
+              <p class="text-xs text-slate-500">Live ETA</p>
+              <p class="text-2xl font-semibold tabular-nums text-slate-900" x-text="(active?.etaMinutes ?? 0) + ' min'"></p>
+            </div>
+          </div>
+
+          <!-- Embedded Live Map -->
+          <div class="rounded-xl overflow-hidden border border-slate-200/80 bg-slate-100">
+            <iframe
+              title="Live Dispatch Location Map"
+              :src="mapEmbedUrl(active)"
+              class="w-full h-56 border-0"
+              loading="lazy"
+            ></iframe>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-mono text-slate-500" x-text="'Unit Coords: ' + active?.techCoords?.lat + ', ' + active?.techCoords?.lng"></span>
+            <a :href="googleMapsRouteUrl(active)" target="_blank" rel="noopener" class="ein-btn ein-btn-secondary text-xs py-1">Open Route in Google Maps</a>
+          </div>
+
+          <ol class="border-l border-slate-200 pl-4 space-y-2 text-xs pt-2">
+            <template x-for="(ev, i) in (active?.timeline || [])" :key="i">
+              <li>
+                <span class="font-medium text-slate-900 capitalize" x-text="ev.status.replace('_', ' ')"></span>
+                <span class="text-slate-500" x-text="' — ' + ev.note + ' (' + window.msFmt.datetime(ev.at) + ')'"></span>
+              </li>
+            </template>
+          </ol>
+        </div>
+
+        <div x-show="!active" x-cloak class="ein-card p-10 text-center text-sm text-slate-500">
+          No active SOS dispatches. Trigger an SOS request on the left to start live geolocation tracking.
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    function sosPage() {
+      return {
+        items: [],
+        active: null,
+        sending: false,
+        msg: '',
+        err: '',
+        form: { issueType: 'Tow Truck Needed', vehicleInfo: '2023 Toyota Crown (DHAKA METRO-GA-39-4821)', locationNote: 'Gulshan Avenue, Dhaka', lat: 23.7925, lng: 90.4078 },
+        async load() {
+          try {
+            const d = await window.msApi.get('/api/sos');
+            this.items = d.items || [];
+            this.active = this.items[0] || null;
+          } catch {}
+        },
+        captureGps() {
+          if (!navigator.geolocation) return;
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              this.form.lat = Number(pos.coords.latitude.toFixed(5));
+              this.form.lng = Number(pos.coords.longitude.toFixed(5));
+              this.msg = 'Live browser GPS coordinates captured.';
+            },
+            () => { this.err = 'Location permission denied — using default Dhaka coordinates.'; }
+          );
+        },
+        async dispatchSos() {
+          this.sending = true; this.err = ''; this.msg = '';
+          try {
+            const d = await window.msApi.post('/api/sos', this.form);
+            this.active = d.item;
+            this.msg = `Rescue unit dispatched! (${d.smsStatus})`;
+            await this.load();
+          } catch (e) { this.err = e.message; }
+          this.sending = false;
+        },
+        mapEmbedUrl(d) {
+          if (!d?.customerCoords) return '';
+          const lat = d.techCoords?.lat || d.customerCoords.lat;
+          const lng = d.techCoords?.lng || d.customerCoords.lng;
+          return `https://www.openstreetmap.org/export/embed.html?bbox=${lng - 0.02}%2C${lat - 0.015}%2C${lng + 0.02}%2C${lat + 0.015}&layer=mapnik&marker=${lat}%2C${lng}`;
+        },
+        googleMapsRouteUrl(d) {
+          if (!d?.customerCoords || !d?.techCoords) return 'https://maps.google.com';
+          return `https://www.google.com/maps/dir/?api=1&origin=${d.techCoords.lat},${d.techCoords.lng}&destination=${d.customerCoords.lat},${d.customerCoords.lng}&travelmode=driving`;
+        },
+      };
+    }
+  </script>
+</AppLayout>

@@ -1,0 +1,144 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Vehicle Marketplace" description="Search, filter, and compare verified cars on MotoSheba." active="marketplace">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="listingsPage()" x-init="init()">
+    <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Vehicle Marketplace</h1>
+        <p class="text-sm text-slate-500 mt-0.5">Search verified vehicles, filter by budget or condition, and compare up to 3 cars.</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <a
+          x-show="compareIds.length > 0"
+          x-cloak
+          :href="'/compare?ids=' + compareIds.join(',')"
+          class="ein-btn ein-btn-secondary text-xs"
+        >
+          Compare (<span x-text="compareIds.length"></span>/3)
+        </a>
+        <a href="/my-listings" class="ein-btn ein-btn-primary text-xs">Post a Vehicle</a>
+      </div>
+    </div>
+
+    <!-- Clean Filter Bar -->
+    <div class="ein-card p-4 mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+      <input type="text" x-model="filters.search" @input.debounce.300ms="fetchList(1)" placeholder="Search make, model..." class="ein-input lg:col-span-2" />
+      <select x-model="filters.condition" @change="fetchList(1)" class="ein-input">
+        <option value="">All Conditions</option>
+        <option value="new">New</option>
+        <option value="reconditioned">Reconditioned</option>
+        <option value="used">Used</option>
+      </select>
+      <select x-model="filters.bodyType" @change="fetchList(1)" class="ein-input">
+        <option value="">All Body Types</option>
+        <option value="Sedan">Sedan</option>
+        <option value="SUV">SUV</option>
+        <option value="Hatchback">Hatchback</option>
+      </select>
+      <input type="number" x-model="filters.maxPrice" @change="fetchList(1)" placeholder="Max Price (৳)" class="ein-input" />
+      <select x-model="filters.sort" @change="fetchList(1)" class="ein-input">
+        <option value="newest">Newest</option>
+        <option value="price_asc">Price: Low to High</option>
+        <option value="price_desc">Price: High to Low</option>
+        <option value="year_desc">Year: Newest</option>
+      </select>
+    </div>
+
+    <!-- Results Grid -->
+    <div x-show="loading" class="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <div class="ein-card h-80 animate-pulse"></div>
+      <div class="ein-card h-80 animate-pulse"></div>
+      <div class="ein-card h-80 animate-pulse"></div>
+    </div>
+
+    <div x-show="!loading && items.length === 0" x-cloak class="ein-card p-10 text-center text-sm text-slate-500">
+      No vehicles matched your filters. <button type="button" @click="reset()" class="underline text-slate-900 ml-1">Reset filters</button>
+    </div>
+
+    <div x-show="!loading && items.length > 0" x-cloak class="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <template x-for="car in items" :key="car._id">
+        <article class="ein-card ein-card-hover overflow-hidden flex flex-col">
+          <a :href="'/listing?id=' + car._id" class="aspect-[16/10] bg-slate-100 overflow-hidden block">
+            <img :src="car.imageUrl || '/images/car-sedan.jpg'" :alt="car.title" loading="lazy" decoding="async" class="w-full h-full object-cover" />
+          </a>
+          <div class="p-4 flex-1 flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <span class="ein-badge text-[11px] capitalize" x-text="car.condition"></span>
+                <span class="text-xs text-slate-500" x-text="car.city"></span>
+              </div>
+              <a :href="'/listing?id=' + car._id" class="font-semibold text-slate-900 text-sm hover:underline block mb-1" x-text="car.title"></a>
+              <p class="text-xs text-slate-500" x-text="car.year + ' · ' + car.engineCc + 'cc · ' + car.fuelType + ' · ' + Number(car.mileageKm || 0).toLocaleString() + ' km'"></p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-slate-200/70 flex items-center justify-between gap-2">
+              <span class="font-semibold text-slate-900 tabular-nums" x-text="window.msFmt.bdt(car.price)"></span>
+              <button
+                type="button"
+                @click="toggleCompare(car._id)"
+                class="ein-btn text-xs py-1 px-2.5"
+                :class="compareIds.includes(car._id) ? 'ein-btn-primary' : 'ein-btn-secondary'"
+                x-text="compareIds.includes(car._id) ? 'Added' : 'Compare'"
+              ></button>
+            </div>
+          </div>
+        </article>
+      </template>
+    </div>
+
+    <!-- Pagination -->
+    <div x-show="pages > 1" x-cloak class="mt-8 flex items-center justify-center gap-2">
+      <button type="button" :disabled="page <= 1" @click="fetchList(page - 1)" class="ein-btn ein-btn-secondary text-xs">Previous</button>
+      <span class="text-xs text-slate-600 px-2" x-text="'Page ' + page + ' of ' + pages"></span>
+      <button type="button" :disabled="page >= pages" @click="fetchList(page + 1)" class="ein-btn ein-btn-secondary text-xs">Next</button>
+    </div>
+  </section>
+
+  <script is:inline>
+    function listingsPage() {
+      return {
+        items: [],
+        total: 0,
+        page: 1,
+        pages: 1,
+        loading: true,
+        compareIds: [],
+        filters: { search: '', condition: '', bodyType: '', maxPrice: '', sort: 'newest' },
+        init() {
+          const params = new URLSearchParams(window.location.search);
+          if (params.get('search')) this.filters.search = params.get('search');
+          this.fetchList(1);
+        },
+        reset() {
+          this.filters = { search: '', condition: '', bodyType: '', maxPrice: '', sort: 'newest' };
+          this.fetchList(1);
+        },
+        toggleCompare(id) {
+          if (this.compareIds.includes(id)) {
+            this.compareIds = this.compareIds.filter((x) => x !== id);
+          } else if (this.compareIds.length < 3) {
+            this.compareIds.push(id);
+          }
+        },
+        async fetchList(p) {
+          this.loading = true;
+          this.page = p;
+          const qs = new URLSearchParams({ page: String(p), limit: '9' });
+          for (const [k, v] of Object.entries(this.filters)) {
+            if (v) qs.set(k, v);
+          }
+          try {
+            const data = await window.msApi.get('/api/listings?' + qs.toString());
+            this.items = data.items || [];
+            this.total = data.total || 0;
+            this.pages = data.pages || 1;
+          } catch (e) {
+            console.error(e);
+          } finally {
+            this.loading = false;
+          }
+        },
+      };
+    }
+  </script>
+</AppLayout>

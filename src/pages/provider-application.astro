@@ -1,0 +1,65 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Provider Application Review (Simulated)" description="Update simulated application status with audit trail." robots="noindex,nofollow">
+  <section class="max-w-4xl mx-auto px-4 sm:px-6 py-10" x-data="providerApp()" x-init="load()">
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <span class="ein-badge ein-badge-sim mb-2">Simulated Underwriting Decision</span>
+        <h1 class="text-2xl font-semibold text-slate-900">Application Review</h1>
+      </div>
+      <a href="/provider-queue" class="ein-btn ein-btn-secondary text-xs">Back to Queue</a>
+    </div>
+
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+
+    <div x-show="app" x-cloak class="ein-card p-6 space-y-5">
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
+        <div><span class="text-slate-500 block">Applicant</span><span class="font-semibold text-slate-900" x-text="app?.applicantName"></span></div>
+        <div><span class="text-slate-500 block">Type</span><span class="font-semibold capitalize" x-text="app?.type"></span></div>
+        <div><span class="text-slate-500 block">Amount</span><span class="font-semibold tabular-nums" x-text="window.msFmt.bdt(app?.requestedAmount)"></span></div>
+        <div><span class="text-slate-500 block">Provider</span><span class="font-medium" x-text="app?.providerName"></span></div>
+        <div><span class="text-slate-500 block">Current Status</span><span class="ein-badge capitalize" x-text="app?.status?.replace('_',' ')"></span></div>
+      </div>
+
+      <div class="border-t border-slate-200/70 pt-4 space-y-3">
+        <label class="block text-xs font-medium text-slate-700">Decision Note</label>
+        <input type="text" x-model="note" placeholder="Optional note appended to status history and audit log" class="ein-input" />
+        <div class="flex flex-wrap gap-2">
+          <button type="button" @click="decide('under_review')" class="ein-btn ein-btn-secondary text-xs">Mark Under Review</button>
+          <button type="button" @click="decide('docs_requested')" class="ein-btn ein-btn-secondary text-xs">Request Documents</button>
+          <button type="button" @click="decide('conditionally_approved')" class="ein-btn ein-btn-primary text-xs">Conditionally Approve (Sim)</button>
+          <button type="button" @click="decide('declined')" class="ein-btn ein-btn-ghost text-xs text-red-700">Decline</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    function providerApp() {
+      return {
+        app: null,
+        note: '',
+        msg: '',
+        err: '',
+        async load() {
+          const id = new URLSearchParams(window.location.search).get('id');
+          try {
+            const d = await window.msApi.get('/api/provider/queue');
+            this.app = (d.items || []).find((x) => x._id === id) || null;
+          } catch (e) { this.err = e.message; }
+        },
+        async decide(status) {
+          this.msg = ''; this.err = '';
+          try {
+            const d = await window.msApi.patch('/api/provider/applications/' + this.app._id, { status, note: this.note });
+            this.app = d.item;
+            this.msg = 'Status updated to ' + status + ' (logged in audit trail).';
+            this.note = '';
+          } catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

@@ -1,0 +1,177 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Garage Dashboard" description="Manage service bookings, Driver-Proof 4-digit quotation approvals, and Verified Job Cards." active="garages" robots="noindex,nofollow">
+  <section class="max-w-5xl mx-auto px-4 sm:px-6 py-10" x-data="garageDash()" x-init="load()">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Garage Operations &amp; Driver-Proof Approvals</h1>
+        <p class="text-sm text-slate-500">Submit itemized quotes with 4-digit SMS owner authorization and publish Verified Job Cards to Digital Passports.</p>
+      </div>
+      <a href="/finance-apply?type=garage_finance" class="ein-btn ein-btn-secondary text-xs">Request Garage Finance</a>
+    </div>
+
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+    <div x-show="!err && bookings.length === 0" x-cloak class="ein-card p-8 text-center text-sm text-slate-500">No bookings scheduled yet.</div>
+
+    <div class="space-y-4">
+      <template x-for="b in bookings" :key="b._id">
+        <div class="ein-card p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p class="font-semibold text-sm text-slate-900" x-text="b.serviceName + ' — ' + b.vehicleInfo"></p>
+              <p class="text-xs text-slate-500 mt-0.5" x-text="'Customer: ' + b.buyerName + ' · Slot: ' + (b.slot || 'TBD') + ' · Garage: ' + b.garageName + (b.price ? ' · ' + window.msFmt.bdt(b.price) : '')"></p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="ein-badge capitalize" :class="b.status === 'completed' || b.status === 'approved' ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="b.status.replace('_', ' ')"></span>
+              <span x-show="b.paymentStatus === 'paid'" class="ein-badge ein-badge-ok">Paid</span>
+              <a
+                x-show="b.paymentStatus !== 'paid' && b.price > 0"
+                :href="'/payments?purpose=garage_booking&amount=' + b.price + '&targetId=' + b._id + '&title=' + encodeURIComponent(b.serviceName + ' — ' + b.garageName)"
+                class="ein-btn ein-btn-secondary text-xs py-1"
+              >Pay via PayStation</a>
+            </div>
+          </div>
+
+          <!-- Driver-Proof Quotation Details & Approval Gate -->
+          <div x-show="b.quotation" x-cloak class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70 text-xs space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-semibold text-slate-900" x-text="'Quoted: ' + window.msFmt.bdt(b.quotation?.amount) + ' — ' + (b.quotation?.notes || '')"></span>
+              <span class="ein-badge" :class="b.quotation?.approvedByCustomer ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="b.quotation?.approvedByCustomer ? 'Owner Approved (' + (b.quotation?.approvedVia || 'verified') + ')' : 'Awaiting Owner Approval'"></span>
+            </div>
+
+            <div x-show="!b.quotation?.approvedByCustomer" class="flex flex-wrap items-center gap-2 pt-1">
+              <!-- Owner direct approve -->
+              <button
+                type="button"
+                x-show="$store.auth.user?.id === b.buyerId || $store.auth.user?.role === 'admin'"
+                @click="approveDirect(b._id)"
+                class="ein-btn ein-btn-primary text-xs py-1"
+              >Approve Quotation (Owner)</button>
+              <!-- Garage 4-digit SMS code verification -->
+              <form
+                x-show="['garage','admin'].includes($store.auth.user?.role)"
+                @submit.prevent="verifyCode(b)"
+                class="flex items-center gap-2"
+              >
+                <input type="text" maxlength="4" x-model="b._codeInput" placeholder="4-digit SMS code" class="ein-input py-1 text-xs w-36 font-mono" />
+                <button type="submit" class="ein-btn ein-btn-secondary text-xs py-1">Verify Owner Code</button>
+              </form>
+            </div>
+          </div>
+
+          <!-- Garage Operator Actions: Submit Quote / Start Work / Complete Job Card -->
+          <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/70">
+            <button
+              type="button"
+              x-show="['garage','admin'].includes($store.auth.user?.role) && ['scheduled','quoted'].includes(b.status)"
+              @click="b._showQuote = !b._showQuote"
+              class="ein-btn ein-btn-secondary text-xs py-1"
+            >Submit Quote (4-Digit SMS)</button>
+            <button
+              type="button"
+              x-show="['garage','admin'].includes($store.auth.user?.role) && ['scheduled','approved','quoted'].includes(b.status)"
+              @click="setStatus(b._id, 'in_progress')"
+              class="ein-btn ein-btn-secondary text-xs py-1"
+            >Start Work</button>
+            <button
+              type="button"
+              x-show="['garage','admin'].includes($store.auth.user?.role) && b.status !== 'completed'"
+              @click="b._showComplete = !b._showComplete"
+              class="ein-btn ein-btn-primary text-xs py-1"
+            >Complete Job Card</button>
+          </div>
+
+          <!-- Inline Quote Form -->
+          <form x-show="b._showQuote" x-cloak @submit.prevent="submitQuote(b)" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 pt-2">
+            <input type="number" x-model.number="b._quoteAmount" required placeholder="Quote Amount (৳)" class="ein-input text-xs" />
+            <input type="text" x-model="b._quoteNotes" required placeholder="Itemized parts & labor notes" class="ein-input text-xs sm:col-span-2" />
+            <button type="submit" class="ein-btn ein-btn-primary text-xs">Send Quote + Code</button>
+          </form>
+
+          <!-- Inline Job Card Completion Form -->
+          <form x-show="b._showComplete" x-cloak @submit.prevent="completeJob(b)" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 pt-2">
+            <input type="text" x-model="b._workDone" required placeholder="Work completed summary" class="ein-input text-xs sm:col-span-2" />
+            <input type="text" x-model="b._partsUsed" placeholder="Parts replaced" class="ein-input text-xs" />
+            <button type="submit" class="ein-btn ein-btn-primary text-xs">Save Verified Record</button>
+          </form>
+        </div>
+      </template>
+    </div>
+  </section>
+
+  <script is:inline>
+    function garageDash() {
+      return {
+        bookings: [],
+        msg: '',
+        err: '',
+        async load() {
+          try {
+            const d = await window.msApi.get('/api/bookings');
+            this.bookings = (d.items || []).map((b) => ({
+              ...b,
+              _showQuote: false,
+              _showComplete: false,
+              _quoteAmount: b.price || 3500,
+              _quoteNotes: '',
+              _codeInput: '',
+              _workDone: b.serviceName || '',
+              _partsUsed: '',
+            }));
+          } catch (e) { this.err = e.message; }
+        },
+        async submitQuote(b) {
+          this.msg = ''; this.err = '';
+          try {
+            const d = await window.msApi.post('/api/quotations', { bookingId: b._id, amount: b._quoteAmount, notes: b._quoteNotes });
+            this.msg = d.demoApprovalCode
+              ? `Quotation sent! (Local SMS Simulation — Owner 4-digit code: ${d.demoApprovalCode})`
+              : `Quotation sent to owner's phone (${d.smsStatus}).`;
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async approveDirect(bookingId) {
+          this.msg = ''; this.err = '';
+          try {
+            await window.msApi.patch('/api/quotations', { bookingId, action: 'approve' });
+            this.msg = 'Quotation approved by vehicle owner. Garage may now begin work.';
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async verifyCode(b) {
+          this.msg = ''; this.err = '';
+          try {
+            await window.msApi.patch('/api/quotations', { bookingId: b._id, action: 'verify_code', code: b._codeInput });
+            this.msg = '4-digit owner approval code verified! Work authorized.';
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async setStatus(id, status) {
+          this.msg = ''; this.err = '';
+          try {
+            await window.msApi.patch('/api/bookings/' + id, { status });
+            this.msg = 'Booking status updated to ' + status.replace('_', ' ') + '.';
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async completeJob(b) {
+          this.msg = ''; this.err = '';
+          try {
+            const d = await window.msApi.patch('/api/bookings/' + b._id, {
+              status: 'completed',
+              workCompleted: b._workDone,
+              partsUsed: b._partsUsed,
+              invoiceTotal: b.price,
+            });
+            this.msg = d.serviceRecord
+              ? 'Job card completed and Verified Service Record appended to Vehicle Digital Passport!'
+              : 'Job card marked completed.';
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

@@ -1,0 +1,40 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Admin Audit Log" description="Immutable audit trail of admin, auth, document, and status actions." robots="noindex,nofollow">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="{ items: [], err: '', async load(){ try { const d = await window.msApi.get('/api/admin/audit'); this.items = d.items || []; } catch(e){ this.err = e.message; } } }" x-init="load()">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Admin Console — Audit Log</h1>
+        <p class="text-sm text-slate-500">Every sensitive document access, verification, and status change is logged here.</p>
+      </div>
+      <nav class="flex flex-wrap gap-1.5 text-xs">
+        <a href="/admin-verify" class="ein-btn ein-btn-secondary py-1.5">Verification</a>
+        <a href="/admin-moderation" class="ein-btn ein-btn-secondary py-1.5">Moderation</a>
+        <a href="/admin-users" class="ein-btn ein-btn-secondary py-1.5">Users</a>
+        <a href="/admin-operations" class="ein-btn ein-btn-secondary py-1.5">Operations</a>
+        <a href="/admin-audit" class="ein-btn ein-btn-primary py-1.5">Audit Log</a>
+      </nav>
+    </div>
+
+    <div x-show="err" x-cloak class="ein-card p-6 text-sm text-red-700" x-text="err"></div>
+    <div x-show="!err" class="ein-card overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead class="border-b border-slate-200/80 text-slate-500">
+          <tr><th class="p-3.5">Timestamp</th><th class="p-3.5">Action</th><th class="p-3.5">Actor Role</th><th class="p-3.5">Target</th><th class="p-3.5">Details</th></tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200/70">
+          <template x-for="log in items" :key="log._id">
+            <tr>
+              <td class="p-3.5 text-slate-500 whitespace-nowrap" x-text="window.msFmt.datetime(log.at)"></td>
+              <td class="p-3.5 font-mono font-medium text-slate-900" x-text="log.action"></td>
+              <td class="p-3.5 capitalize" x-text="log.actorRole"></td>
+              <td class="p-3.5 font-mono text-slate-500" x-text="(log.targetType || '') + ' ' + (log.targetId || '')"></td>
+              <td class="p-3.5 text-slate-600 max-w-xs truncate" x-text="JSON.stringify(log.details || {})"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</AppLayout>

@@ -1,0 +1,84 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="PayStation Sandbox Checkout" description="Simulated PayStation hosted checkout for local sandbox testing." robots="noindex,nofollow">
+  <section class="max-w-md mx-auto px-4 py-12" x-data="sandboxCheckout()" x-init="load()">
+    <div class="ein-card p-6 sm:p-8 space-y-5">
+      <div class="flex items-center justify-between">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-500">PayStation Gateway</p>
+          <h1 class="text-lg font-semibold text-slate-900 mt-0.5">Sandbox Hosted Checkout</h1>
+        </div>
+        <span class="ein-badge ein-badge-sim">Sandbox</span>
+      </div>
+
+      <div x-show="err" x-cloak class="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+
+      <div x-show="payment" x-cloak class="p-4 rounded-xl bg-slate-50 border border-slate-200/70 space-y-1.5 text-xs">
+        <div class="flex justify-between"><span class="text-slate-500">Merchant</span><span class="font-medium text-slate-900">MotoSheba Bangladesh</span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Invoice</span><span class="font-mono text-slate-900" x-text="payment?.invoiceNumber"></span></div>
+        <div class="flex justify-between"><span class="text-slate-500">Item</span><span class="font-medium text-slate-900" x-text="payment?.title"></span></div>
+        <div class="flex justify-between pt-2 border-t border-slate-200/70 text-sm">
+          <span class="font-medium text-slate-700">Payable Amount</span>
+          <span class="font-semibold tabular-nums text-slate-900" x-text="window.msFmt.bdt(payment?.amount)"></span>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <label class="block text-xs font-medium text-slate-700">Select Sandbox Payment Channel</label>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <button type="button" @click="method = 'bKash (Sandbox)'" :class="method.startsWith('bKash') ? 'ein-btn-primary' : 'ein-btn-secondary'" class="ein-btn py-2">bKash</button>
+          <button type="button" @click="method = 'Nagad (Sandbox)'" :class="method.startsWith('Nagad') ? 'ein-btn-primary' : 'ein-btn-secondary'" class="ein-btn py-2">Nagad</button>
+          <button type="button" @click="method = 'Visa / Mastercard (Sandbox)'" :class="method.startsWith('Visa') ? 'ein-btn-primary' : 'ein-btn-secondary'" class="ein-btn py-2">Visa / Mastercard</button>
+          <button type="button" @click="method = 'Rocket (Sandbox)'" :class="method.startsWith('Rocket') ? 'ein-btn-primary' : 'ein-btn-secondary'" class="ein-btn py-2">Rocket</button>
+        </div>
+      </div>
+
+      <div class="space-y-2 pt-2">
+        <button type="button" :disabled="busy" @click="complete('paid')" class="ein-btn ein-btn-primary w-full py-2.5">Simulate Successful Payment</button>
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" :disabled="busy" @click="complete('failed')" class="ein-btn ein-btn-secondary text-xs text-red-700">Simulate Failed</button>
+          <button type="button" :disabled="busy" @click="complete('cancelled')" class="ein-btn ein-btn-ghost text-xs">Cancel Payment</button>
+        </div>
+      </div>
+
+      <p class="text-[11px] text-slate-500 leading-relaxed">
+        Add <code class="font-mono">PAYSTATION_MERCHANT_ID</code> and <code class="font-mono">PAYSTATION_PASSWORD</code> to <code class="font-mono">.env</code> to redirect directly to PayStation's hosted sandbox gateway.
+      </p>
+    </div>
+  </section>
+
+  <script is:inline>
+    function sandboxCheckout() {
+      return {
+        invoice: '',
+        payment: null,
+        method: 'bKash (Sandbox)',
+        busy: false,
+        err: '',
+        async load() {
+          this.invoice = new URLSearchParams(window.location.search).get('invoice') || '';
+          if (!this.invoice) { this.err = 'Missing invoice parameter.'; return; }
+          try {
+            const d = await window.msApi.get('/api/payments/verify?invoice=' + encodeURIComponent(this.invoice));
+            this.payment = d.payment;
+          } catch (e) { this.err = e.message; }
+        },
+        async complete(outcome) {
+          this.busy = true; this.err = '';
+          try {
+            const d = await window.msApi.post('/api/payments/simulate', {
+              invoiceNumber: this.invoice,
+              outcome,
+              paymentMethod: this.method,
+            });
+            window.location.href = d.redirectUrl;
+          } catch (e) {
+            this.err = e.message;
+            this.busy = false;
+          }
+        },
+      };
+    }
+  </script>
+</AppLayout>

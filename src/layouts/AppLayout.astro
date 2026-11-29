@@ -1,0 +1,215 @@
+---
+import '../styles/ein-ui.css';
+
+export interface Props {
+  title: string;
+  description?: string;
+  active?: string;
+  canonical?: string;
+  robots?: string;
+}
+
+const {
+  title,
+  description = 'MotoSheba — Automotive marketplace, deterministic loan & insurance tools, certified garages, and human-reviewed AI document checks.',
+  active = '',
+  canonical,
+  robots = 'index, follow',
+} = Astro.props;
+
+const fullTitle = title.includes('MotoSheba') ? title : `${title} | MotoSheba`;
+const navLinks = [
+  { href: '/listings', label: 'Marketplace', key: 'marketplace' },
+  { href: '/health-dashboard', label: 'Car Health', key: 'health' },
+  { href: '/loan-calculator', label: 'Financing', key: 'financing' },
+  { href: '/insurance-quote', label: 'Insurance', key: 'insurance' },
+  { href: '/garages', label: 'Garages', key: 'garages' },
+  { href: '/vehicle-passport', label: 'Passport', key: 'passport' },
+];
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <title>{fullTitle}</title>
+  <meta name="description" content={description} />
+  <meta name="robots" content={robots} />
+  {canonical && <link rel="canonical" href={canonical} />}
+  <meta property="og:site_name" content="MotoSheba" />
+  <meta property="og:title" content={fullTitle} />
+  <meta property="og:description" content={description} />
+  <meta property="og:image" content="https://www.motosheba.com/images/hero-showroom.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <script src="https://cdn.tailwindcss.com" is:inline></script>
+  <script defer src="/js/api.js" is:inline></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js" is:inline></script>
+  <slot name="head" />
+</head>
+<body class="min-h-screen flex flex-col text-slate-900 antialiased">
+  <!-- Minimal Ein UI Glass Navbar -->
+  <header class="ein-nav sticky top-0 z-40" x-data="{ open: false, menu: false }">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <a href="/" class="flex items-center gap-2.5 text-slate-900 font-semibold tracking-tight text-base">
+        <span class="w-7 h-7 rounded-lg bg-slate-900 text-white text-xs font-bold flex items-center justify-center">M</span>
+        <span>MotoSheba</span>
+      </a>
+
+      <nav aria-label="Primary navigation" class="hidden md:flex items-center gap-1">
+        {navLinks.map((item) => (
+          <a
+            href={item.href}
+            class={`px-3 py-1.5 rounded-lg text-sm transition-colors ${
+              active === item.key
+                ? 'bg-slate-900/5 text-slate-900 font-medium'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-900/5'
+            }`}
+          >
+            {item.label}
+          </a>
+        ))}
+      </nav>
+
+      <div class="flex items-center gap-2">
+        <a href="/compare" class="hidden sm:inline-flex ein-btn ein-btn-ghost text-xs px-2.5 py-1.5">Compare</a>
+
+        <template x-if="$store.auth.loaded && !$store.auth.user">
+          <div class="flex items-center gap-2">
+            <a href="/login" class="ein-btn ein-btn-ghost text-sm px-3 py-1.5">Sign in</a>
+            <a href="/register" class="ein-btn ein-btn-primary text-sm px-3.5 py-1.5">Get started</a>
+          </div>
+        </template>
+
+        <template x-if="$store.auth.loaded && $store.auth.user">
+          <div class="relative" @click.outside="menu = false">
+            <button
+              type="button"
+              @click="menu = !menu"
+              class="ein-btn ein-btn-secondary text-xs sm:text-sm px-3 py-1.5"
+            >
+              <span x-text="$store.auth.user.name"></span>
+              <span class="text-[11px] uppercase tracking-wider text-slate-500" x-text="$store.auth.user.role"></span>
+            </button>
+            <div
+              x-show="menu"
+              x-cloak
+              class="ein-card absolute right-0 mt-2 w-56 p-1.5 z-50 text-sm"
+            >
+              <a href="/profile" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Profile &amp; Verification</a>
+              <a href="/health-dashboard" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Car Health &amp; OCR</a>
+              <a href="/vehicle-passport" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Vehicle Passport</a>
+              <a href="/subscriptions" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Wash Subscriptions</a>
+              <a href="/sos-dispatch" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">SOS &amp; Live Tracking</a>
+              <a href="/used-parts" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Used Parts Bidding</a>
+              <a href="/reservations" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Reservations</a>
+              <a href="/inquiries" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Inquiries</a>
+              <a href="/my-applications" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">My Applications</a>
+              <a href="/payments" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Payments (PayStation)</a>
+              <template x-if="['seller','dealer','admin'].includes($store.auth.user.role)">
+                <div class="border-t border-slate-200/70 my-1 pt-1">
+                  <a href="/my-listings" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">My Listings</a>
+                  <a href="/storefront" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Dealer Storefront</a>
+                </div>
+              </template>
+              <template x-if="['garage','admin'].includes($store.auth.user.role)">
+                <div class="border-t border-slate-200/70 my-1 pt-1">
+                  <a href="/garage-dashboard" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Garage Dashboard</a>
+                  <a href="/technician" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Technician Companion</a>
+                </div>
+              </template>
+              <template x-if="['provider','admin'].includes($store.auth.user.role)">
+                <div class="border-t border-slate-200/70 my-1 pt-1">
+                  <a href="/provider-queue" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Provider Console (Sim)</a>
+                </div>
+              </template>
+              <template x-if="$store.auth.user.role === 'admin'">
+                <div class="border-t border-slate-200/70 my-1 pt-1">
+                  <a href="/admin-verify" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-900 font-medium">Admin Console</a>
+                </div>
+              </template>
+              <div class="border-t border-slate-200/70 my-1 pt-1">
+                <button type="button" @click="$store.auth.logout()" class="w-full text-left px-3 py-2 rounded-lg hover:bg-red-50 text-red-700">Sign out</button>
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <button
+          type="button"
+          aria-label="Toggle menu"
+          @click="open = !open"
+          class="md:hidden ein-btn ein-btn-ghost p-2"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.75" d="M4 6h16M4 12h16M4 18h16" /></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile nav -->
+    <div x-show="open" x-cloak class="md:hidden border-t border-slate-200/70 bg-white/95 backdrop-blur-md px-4 py-3 space-y-1">
+      {navLinks.map((item) => (
+        <a href={item.href} class="block px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-slate-100">{item.label}</a>
+      ))}
+      <a href="/compare" class="block px-3 py-2 rounded-lg text-sm text-slate-700 hover:bg-slate-100">Compare Vehicles</a>
+    </div>
+  </header>
+
+  <main class="flex-1 w-full">
+    <slot />
+  </main>
+
+  <footer class="border-t border-slate-200/80 bg-white/60 backdrop-blur-sm mt-20">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-10 grid grid-cols-2 md:grid-cols-5 gap-8 text-xs text-slate-600">
+      <div class="col-span-2 md:col-span-1">
+        <p class="font-semibold text-slate-900 text-sm mb-2">MotoSheba</p>
+        <p class="leading-relaxed text-slate-500">Automotive marketplace, transparent financing &amp; insurance tools, certified garages, and human-reviewed document checks.</p>
+      </div>
+      <div>
+        <p class="font-semibold text-slate-900 mb-2.5">Marketplace</p>
+        <ul class="space-y-1.5">
+          <li><a href="/listings" class="hover:text-slate-900">Browse Vehicles</a></li>
+          <li><a href="/compare" class="hover:text-slate-900">Compare Cars</a></li>
+          <li><a href="/used-parts" class="hover:text-slate-900">Used Parts Bidding</a></li>
+          <li><a href="/my-listings" class="hover:text-slate-900">Sell a Vehicle</a></li>
+        </ul>
+      </div>
+      <div>
+        <p class="font-semibold text-slate-900 mb-2.5">Finance &amp; Insurance</p>
+        <ul class="space-y-1.5">
+          <li><a href="/loan-calculator" class="hover:text-slate-900">Loan Calculator</a></li>
+          <li><a href="/lenders" class="hover:text-slate-900">Lenders (Simulated)</a></li>
+          <li><a href="/insurance-quote" class="hover:text-slate-900">Insurance Quotes</a></li>
+          <li><a href="/claim-prep" class="hover:text-slate-900">Claim Preparation</a></li>
+        </ul>
+      </div>
+      <div>
+        <p class="font-semibold text-slate-900 mb-2.5">Garages &amp; Trust</p>
+        <ul class="space-y-1.5">
+          <li><a href="/health-dashboard" class="hover:text-slate-900">Car Health &amp; OCR</a></li>
+          <li><a href="/subscriptions" class="hover:text-slate-900">Wash Subscriptions</a></li>
+          <li><a href="/sos-dispatch" class="hover:text-slate-900">SOS &amp; Live Tracking</a></li>
+          <li><a href="/ai-review" class="hover:text-slate-900">AI Document Review</a></li>
+        </ul>
+      </div>
+      <div>
+        <p class="font-semibold text-slate-900 mb-2.5">Governance</p>
+        <ul class="space-y-1.5">
+          <li><a href="/admin-verify" class="hover:text-slate-900">Admin Verification</a></li>
+          <li><a href="/admin-moderation" class="hover:text-slate-900">Listing Moderation</a></li>
+          <li><a href="/admin-users" class="hover:text-slate-900">User Management</a></li>
+          <li><a href="/admin-audit" class="hover:text-slate-900">Audit Log</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="border-t border-slate-200/70">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+        <span>&copy; 2026 MotoSheba. Prototype covering Phases 1–3 with simulated providers.</span>
+        <span>Deterministic estimates only &middot; AI flags are prompts for human review.</span>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

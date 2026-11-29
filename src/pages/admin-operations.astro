@@ -1,0 +1,106 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Admin Operations — BRTA Alerts & SMS" description="Trigger 15-day BRTA expiry alerts and send manual SMS notifications." robots="noindex,nofollow">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="adminOps()">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Admin Console — Operations</h1>
+        <p class="text-sm text-slate-500">Automated BRTA document expiry alerts, manual SMS outreach, and verified inspections.</p>
+      </div>
+      <nav class="flex flex-wrap gap-1.5 text-xs">
+        <a href="/admin-verify" class="ein-btn ein-btn-secondary py-1.5">Verification</a>
+        <a href="/admin-moderation" class="ein-btn ein-btn-secondary py-1.5">Moderation</a>
+        <a href="/admin-users" class="ein-btn ein-btn-secondary py-1.5">Users</a>
+        <a href="/admin-operations" class="ein-btn ein-btn-primary py-1.5">Operations</a>
+        <a href="/admin-audit" class="ein-btn ein-btn-secondary py-1.5">Audit Log</a>
+      </nav>
+    </div>
+
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- BRTA 15-Day Expiry Alert Scanner -->
+      <div class="ein-card p-6 space-y-4">
+        <div>
+          <span class="ein-badge ein-badge-warn mb-2">15-Day Compliance Scanner</span>
+          <h2 class="text-base font-semibold text-slate-900">BRTA Document Expiry Alerts</h2>
+          <p class="text-xs text-slate-500 mt-1">Scans registered vehicles for Tax Token, Fitness, or Insurance expiring within 15 days (7-day dedup cooldown) and sends renewal reminders.</p>
+        </div>
+        <button type="button" :disabled="scanning" @click="runBrtaAlerts()" class="ein-btn ein-btn-primary text-xs">
+          <span x-text="scanning ? 'Scanning vehicles...' : 'Scan & Send BRTA Expiry Alerts'"></span>
+        </button>
+
+        <div x-show="brtaResult" x-cloak class="pt-3 border-t border-slate-200/70 space-y-2 text-xs">
+          <p class="font-medium text-slate-900" x-text="'Scanned: ' + brtaResult?.scanned + ' · Expiring Soon: ' + brtaResult?.matched + ' · Alerts Sent: ' + brtaResult?.sent"></p>
+          <template x-for="r in (brtaResult?.results || [])" :key="r.vehicleId">
+            <div class="p-3 rounded-lg bg-slate-50 border border-slate-200/70">
+              <p class="font-semibold text-slate-900" x-text="r.registration + ' (' + r.phone + ')'"></p>
+              <p class="text-slate-600 mt-0.5" x-text="'Expiring: ' + r.expiring.join(', ')"></p>
+              <p class="text-[11px] text-slate-500 mt-0.5" x-text="r.message"></p>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- Manual Admin SMS -->
+      <form @submit.prevent="sendManualSms()" class="ein-card p-6 space-y-4">
+        <div>
+          <span class="ein-badge mb-2">BulkSMSBD / Local Dev Simulation</span>
+          <h2 class="text-base font-semibold text-slate-900">Send Manual Customer SMS</h2>
+          <p class="text-xs text-slate-500 mt-1">Send direct operational updates to any Bangladesh mobile number (`01XXXXXXXXX`). All dispatches are audit-logged.</p>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Recipient Phone</label>
+          <input type="text" x-model="sms.number" required placeholder="01711000004" class="ein-input" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Message</label>
+          <textarea x-model="sms.message" rows="3" required placeholder="MotoSheba update: Your vehicle inspection report is now live..." class="ein-input"></textarea>
+        </div>
+        <button type="submit" :disabled="sending" class="ein-btn ein-btn-primary text-xs">
+          <span x-text="sending ? 'Sending...' : 'Send SMS'"></span>
+        </button>
+      </form>
+    </div>
+
+    <div class="ein-card p-6 mt-6 flex flex-wrap items-center justify-between gap-4">
+      <div>
+        <h2 class="text-base font-semibold text-slate-900">Vehicle Condition Inspections</h2>
+        <p class="text-xs text-slate-500 mt-0.5">Publish official 0–100 inspection scores and checklists onto any Vehicle Digital Passport.</p>
+      </div>
+      <a href="/inspection-report" class="ein-btn ein-btn-secondary text-xs">Open Inspection Manager</a>
+    </div>
+  </section>
+
+  <script is:inline>
+    function adminOps() {
+      return {
+        scanning: false,
+        sending: false,
+        brtaResult: null,
+        sms: { number: '01711000004', message: '' },
+        msg: '',
+        err: '',
+        async runBrtaAlerts() {
+          this.scanning = true; this.err = ''; this.msg = '';
+          try {
+            this.brtaResult = await window.msApi.post('/api/admin/sms?action=brta-alerts', {});
+            this.msg = `BRTA scan finished: ${this.brtaResult.sent} alert(s) processed.`;
+          } catch (e) { this.err = e.message; }
+          this.scanning = false;
+        },
+        async sendManualSms() {
+          this.sending = true; this.err = ''; this.msg = '';
+          try {
+            const d = await window.msApi.post('/api/admin/sms', this.sms);
+            this.msg = `${d.message} (To: ${d.number})`;
+            this.sms.message = '';
+          } catch (e) { this.err = e.message; }
+          this.sending = false;
+        },
+      };
+    }
+  </script>
+</AppLayout>

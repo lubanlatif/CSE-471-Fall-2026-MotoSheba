@@ -1,0 +1,72 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Admin Verification Queue" description="Approve or reject seller, dealer, and garage verification profiles." robots="noindex,nofollow">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="adminVerify()" x-init="load()">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Admin Console — Verification Queue</h1>
+        <p class="text-sm text-slate-500">Review pending seller, dealer, and garage credentials.</p>
+      </div>
+      <nav class="flex flex-wrap gap-1.5 text-xs">
+        <a href="/admin-verify" class="ein-btn ein-btn-primary py-1.5">Verification</a>
+        <a href="/admin-moderation" class="ein-btn ein-btn-secondary py-1.5">Moderation</a>
+        <a href="/admin-users" class="ein-btn ein-btn-secondary py-1.5">Users</a>
+        <a href="/admin-operations" class="ein-btn ein-btn-secondary py-1.5">Operations</a>
+        <a href="/admin-audit" class="ein-btn ein-btn-secondary py-1.5">Audit Log</a>
+      </nav>
+    </div>
+
+    <div x-show="err" x-cloak class="ein-card p-6 text-sm text-red-700 mb-6" x-text="err"></div>
+
+    <!-- Platform Success Measures -->
+    <div x-show="metrics" x-cloak class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div class="ein-card p-4"><p class="text-xs text-slate-500">Total Users</p><p class="text-xl font-semibold tabular-nums mt-1" x-text="metrics?.totalUsers"></p></div>
+      <div class="ein-card p-4"><p class="text-xs text-slate-500">Applications</p><p class="text-xl font-semibold tabular-nums mt-1" x-text="metrics?.totalApplications"></p></div>
+      <div class="ein-card p-4"><p class="text-xs text-slate-500">Pending AI Flags</p><p class="text-xl font-semibold tabular-nums mt-1" x-text="metrics?.pendingAiFlags"></p></div>
+      <div class="ein-card p-4"><p class="text-xs text-slate-500">AI Precision / FP</p><p class="text-xl font-semibold tabular-nums mt-1" x-text="(metrics?.extractionPrecisionPct ?? '—') + '% / ' + (metrics?.falsePositiveRatePct ?? '—') + '%'"></p></div>
+    </div>
+
+    <div x-show="!err && profiles.length === 0" x-cloak class="ein-card p-8 text-center text-sm text-slate-500">
+      No pending verification requests.
+    </div>
+
+    <div class="space-y-3">
+      <template x-for="p in profiles" :key="p._id">
+        <div class="ein-card p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <p class="font-semibold text-sm text-slate-900" x-text="p.businessName"></p>
+            <p class="text-xs text-slate-500 mt-0.5" x-text="'License/NID: ' + (p.licenseNo || 'Not provided') + ' · City: ' + (p.city || '—')"></p>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" @click="decide(p._id, 'verified')" class="ein-btn ein-btn-primary text-xs py-1.5">Approve</button>
+            <button type="button" @click="decide(p._id, 'rejected')" class="ein-btn ein-btn-secondary text-xs py-1.5 text-red-700">Reject</button>
+          </div>
+        </div>
+      </template>
+    </div>
+  </section>
+
+  <script is:inline>
+    function adminVerify() {
+      return {
+        profiles: [],
+        metrics: null,
+        err: '',
+        async load() {
+          try {
+            const d = await window.msApi.get('/api/admin/queue');
+            this.profiles = d.pendingVerifications || [];
+            this.metrics = d.metrics || null;
+          } catch (e) { this.err = e.message; }
+        },
+        async decide(id, status) {
+          try {
+            await window.msApi.patch('/api/admin/verify/' + id, { status });
+            this.load();
+          } catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

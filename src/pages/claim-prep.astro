@@ -1,0 +1,76 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Claim Preparation" description="Prepare structured motor insurance claim packets and checklists." active="insurance" robots="noindex,nofollow">
+  <section class="max-w-4xl mx-auto px-4 sm:px-6 py-10" x-data="claimPrep()" x-init="load()">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Claim Document Preparation</h1>
+        <p class="text-sm text-slate-500">Assemble required evidence before submitting to your simulated insurer.</p>
+      </div>
+      <nav class="flex flex-wrap gap-1.5 text-xs">
+        <a href="/insurance-quote" class="ein-btn ein-btn-secondary py-1.5">Quote</a>
+        <a href="/policies" class="ein-btn ein-btn-secondary py-1.5">Policies</a>
+        <a href="/claim-prep" class="ein-btn ein-btn-primary py-1.5">Claim Prep</a>
+        <a href="/renewals" class="ein-btn ein-btn-secondary py-1.5">Renewals</a>
+      </nav>
+    </div>
+
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+
+    <form @submit.prevent="submit()" class="ein-card p-6 space-y-4 mb-8">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <input type="text" x-model="form.policyNumber" required placeholder="Policy Number (e.g. POL-2026-8841)" class="ein-input" />
+        <input type="date" x-model="form.incidentDate" required class="ein-input" />
+        <select x-model="form.incidentType" class="ein-input">
+          <option value="Collision">Collision / Accident</option>
+          <option value="Flood">Flood / Water Damage</option>
+          <option value="Theft">Theft / Vandalism</option>
+        </select>
+        <input type="number" x-model.number="form.estimatedCost" required placeholder="Workshop Repair Estimate (৳)" class="ein-input tabular-nums" />
+      </div>
+      <div class="flex flex-wrap gap-4 text-xs text-slate-700">
+        <label class="flex items-center gap-2"><input type="checkbox" x-model="form.hasPhotos" /> Incident photos attached</label>
+        <label class="flex items-center gap-2"><input type="checkbox" x-model="form.hasGd" /> Police GD copy attached</label>
+      </div>
+      <textarea x-model="form.notes" rows="3" placeholder="Brief description of the incident..." class="ein-input"></textarea>
+      <button type="submit" class="ein-btn ein-btn-primary">Submit Claim Packet (Simulated)</button>
+    </form>
+
+    <div class="space-y-3" x-show="items.length > 0" x-cloak>
+      <h2 class="text-base font-semibold text-slate-900">Your Submitted Claims</h2>
+      <template x-for="c in items" :key="c._id">
+        <div class="ein-card p-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div>
+            <p class="font-semibold text-slate-900" x-text="c.policyNumber + ' · ' + c.incidentType"></p>
+            <p class="text-slate-500" x-text="'Estimate: ' + window.msFmt.bdt(c.requestedAmount) + ' · Date: ' + c.incidentDate"></p>
+          </div>
+          <span class="ein-badge capitalize" x-text="c.status"></span>
+        </div>
+      </template>
+    </div>
+  </section>
+
+  <script is:inline>
+    function claimPrep() {
+      return {
+        items: [],
+        form: { policyNumber: '', incidentDate: '', incidentType: 'Collision', estimatedCost: 45000, hasPhotos: true, hasGd: false, notes: '' },
+        msg: '',
+        err: '',
+        async load() {
+          try { const d = await window.msApi.get('/api/claims'); this.items = d.items || []; } catch {}
+        },
+        async submit() {
+          this.msg = ''; this.err = '';
+          try {
+            await window.msApi.post('/api/claims', this.form);
+            this.msg = 'Claim packet submitted to simulated insurer queue.';
+            this.load();
+          } catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

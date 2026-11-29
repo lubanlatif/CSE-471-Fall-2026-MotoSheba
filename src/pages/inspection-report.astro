@@ -1,0 +1,135 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Vehicle Inspection Reports" description="Official 0-100 condition inspection reports and multi-point checklists." active="passport">
+  <section class="max-w-5xl mx-auto px-4 sm:px-6 py-10" x-data="inspectionPage()" x-init="load()">
+    <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Vehicle Inspection Reports</h1>
+        <p class="text-sm text-slate-500 mt-0.5">Standardized 0–100 condition grading linked directly to Vehicle Digital Passports.</p>
+      </div>
+      <a href="/vehicle-passport" class="ein-btn ein-btn-secondary text-xs">Vehicle Passports</a>
+    </div>
+
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+
+    <!-- Inspector Submission Form (visible to Admin / Garage) -->
+    <form
+      x-show="$store.auth.user && ['admin','garage'].includes($store.auth.user.role)"
+      x-cloak
+      @submit.prevent="submit()"
+      class="ein-card p-6 mb-8 space-y-4"
+    >
+      <h2 class="text-base font-semibold text-slate-900">Submit Verified Inspection Report</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="sm:col-span-2">
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Registered Vehicle</label>
+          <select x-model="form.vehicleId" required class="ein-input">
+            <template x-for="v in vehicles" :key="v._id">
+              <option :value="v._id" x-text="v.year + ' ' + v.make + ' ' + v.model + ' (' + (v.registrationNumber || v.chassisNo || 'Unregistered') + ')'"></option>
+            </template>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Overall Score (0–100)</label>
+          <input type="number" min="0" max="100" x-model.number="form.score" required class="ein-input tabular-nums" />
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        <template x-for="c in form.checklistItems" :key="c.category">
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 space-y-2 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-medium text-slate-900" x-text="c.category"></span>
+              <select x-model="c.status" class="ein-input py-1 text-xs w-24">
+                <option value="Pass">Pass</option>
+                <option value="Advisory">Advisory</option>
+                <option value="Fail">Fail</option>
+              </select>
+            </div>
+            <input type="text" x-model="c.notes" placeholder="Notes..." class="ein-input py-1 text-xs" />
+          </div>
+        </template>
+      </div>
+
+      <textarea x-model="form.summary" rows="2" required placeholder="Inspector executive summary..." class="ein-input"></textarea>
+      <button type="submit" class="ein-btn ein-btn-primary text-xs">Publish Verified Inspection Report</button>
+    </form>
+
+    <!-- Published Reports -->
+    <div class="space-y-4">
+      <div x-show="items.length === 0" x-cloak class="ein-card p-8 text-center text-sm text-slate-500">No inspection reports published yet.</div>
+      <template x-for="ins in items" :key="ins._id">
+        <div class="ein-card p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-semibold text-slate-900" x-text="ins.vehicleLabel || 'Inspected Vehicle'"></h2>
+              <p class="text-xs text-slate-500 mt-0.5" x-text="'Inspector: ' + (ins.inspectorName || 'Certified Inspector') + ' · ' + window.msFmt.date(ins.inspectionDate)"></p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="ein-badge ein-badge-ok font-semibold tabular-nums" x-text="ins.score + ' / 100'"></span>
+              <a :href="'/vehicle-passport?public=' + ins.vehicleId" class="ein-btn ein-btn-secondary text-xs py-1">Public Passport</a>
+            </div>
+          </div>
+          <p class="text-sm text-slate-600" x-text="ins.summary"></p>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+            <template x-for="c in (ins.checklistItems || [])" :key="c.category">
+              <div class="p-3 rounded-lg bg-slate-50 border border-slate-200/70">
+                <div class="flex items-center justify-between">
+                  <span class="font-medium text-slate-900" x-text="c.category"></span>
+                  <span class="ein-badge" :class="c.status === 'Pass' ? 'ein-badge-ok' : (c.status === 'Fail' ? 'ein-badge-err' : 'ein-badge-warn')" x-text="c.status"></span>
+                </div>
+                <p class="text-slate-500 mt-1" x-show="c.notes" x-text="c.notes"></p>
+              </div>
+            </template>
+          </div>
+        </div>
+      </template>
+    </div>
+  </section>
+
+  <script is:inline>
+    function inspectionPage() {
+      return {
+        items: [],
+        vehicles: [],
+        msg: '',
+        err: '',
+        form: {
+          vehicleId: '',
+          score: 90,
+          summary: '',
+          checklistItems: [
+            { category: 'Engine & Hybrid System', status: 'Pass', notes: 'Clean OBD-II scan' },
+            { category: 'Transmission & Drivetrain', status: 'Pass', notes: 'Smooth shifts' },
+            { category: 'Chassis & Paint', status: 'Pass', notes: 'Original paint readings' },
+            { category: 'Suspension & Brakes', status: 'Pass', notes: 'Pads > 75%' },
+            { category: 'Interior & Electronics', status: 'Pass', notes: 'All sensors functional' },
+            { category: 'BRTA & Documents', status: 'Pass', notes: 'Papers matched' },
+          ],
+        },
+        async load() {
+          try {
+            const d = await window.msApi.get('/api/inspections');
+            this.items = d.items || [];
+          } catch {}
+          try {
+            const v = await window.msApi.get('/api/vehicles?all=true');
+            this.vehicles = v.items || [];
+            if (this.vehicles.length > 0 && !this.form.vehicleId) this.form.vehicleId = this.vehicles[0]._id;
+          } catch {}
+        },
+        async submit() {
+          this.msg = ''; this.err = '';
+          try {
+            await window.msApi.post('/api/inspections', this.form);
+            this.msg = 'Verified inspection report published to Vehicle Digital Passport.';
+            this.form.summary = '';
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

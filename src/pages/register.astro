@@ -1,0 +1,83 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Create Account" description="Register on MotoSheba as a buyer, seller, dealer, garage, or simulated provider." robots="noindex,nofollow">
+  <section class="max-w-md mx-auto px-4 py-12" x-data="registerForm()">
+    <div class="ein-card p-6 sm:p-8">
+      <h1 class="text-xl font-semibold text-slate-900">Create your account</h1>
+      <p class="text-sm text-slate-500 mt-1">Select your role to unlock the matching MotoSheba workspace.</p>
+
+      <div x-show="error" x-cloak class="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="error"></div>
+
+      <form @submit.prevent="submit()" class="mt-6 space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Full Name</label>
+          <input type="text" x-model="form.name" required class="ein-input" placeholder="e.g. Farhan Ahmed" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Email</label>
+          <input type="email" x-model="form.email" required class="ein-input" placeholder="you@example.com" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Phone</label>
+          <input type="text" x-model="form.phone" class="ein-input" placeholder="+880 17XX-XXXXXX" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Account Role</label>
+          <select x-model="form.role" class="ein-input">
+            <option value="buyer">Buyer</option>
+            <option value="seller">Private Seller</option>
+            <option value="dealer">Dealer</option>
+            <option value="garage">Certified Garage</option>
+            <option value="provider">Simulated Provider (Lender / Insurer)</option>
+          </select>
+        </div>
+        <template x-if="form.role !== 'buyer'">
+          <div class="space-y-3 pt-1">
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1.5">Business / Showroom Name</label>
+              <input type="text" x-model="form.businessName" class="ein-input" placeholder="Optional for private sellers" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-700 mb-1.5">Trade License or NID</label>
+              <input type="text" x-model="form.licenseNo" class="ein-input" placeholder="For admin verification" />
+            </div>
+          </div>
+        </template>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Password (min 6 chars)</label>
+          <input type="password" x-model="form.password" required minlength="6" class="ein-input" placeholder="••••••••" />
+        </div>
+        <button type="submit" :disabled="loading" class="ein-btn ein-btn-primary w-full py-2.5">
+          <span x-text="loading ? 'Creating account...' : 'Create account'"></span>
+        </button>
+      </form>
+
+      <p class="text-xs text-slate-500 mt-5 text-center">
+        Already registered? <a href="/login" class="text-slate-900 font-medium underline">Sign in</a>
+      </p>
+    </div>
+  </section>
+
+  <script is:inline>
+    function registerForm() {
+      return {
+        form: { name: '', email: '', phone: '', role: 'buyer', businessName: '', licenseNo: '', password: '' },
+        error: '',
+        loading: false,
+        async submit() {
+          this.error = '';
+          this.loading = true;
+          try {
+            await window.msApi.post('/api/auth/register', this.form);
+            window.location.href = '/profile';
+          } catch (err) {
+            this.error = err.message;
+          } finally {
+            this.loading = false;
+          }
+        },
+      };
+    }
+  </script>
+</AppLayout>

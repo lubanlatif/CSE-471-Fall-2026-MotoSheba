@@ -1,0 +1,46 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Certified Garages" description="Browse certified MotoSheba partner workshops, inspection packages, and maintenance slots." active="garages">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="{ items: [], city: '', async load(){ const qs = this.city ? '?city=' + encodeURIComponent(this.city) : ''; const d = await window.msApi.get('/api/garages' + qs); this.items = d.items || []; } }" x-init="load()">
+    <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Certified Garages &amp; Inspections</h1>
+        <p class="text-sm text-slate-500">Book pre-purchase 80-point inspections, diagnostics, or periodic maintenance.</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <input type="text" x-model="city" @input.debounce.300ms="load()" placeholder="Filter by city..." class="ein-input text-xs w-44" />
+        <a href="/booking" class="ein-btn ein-btn-primary text-xs">Book Appointment</a>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+      <template x-for="g in items" :key="g._id">
+        <div class="ein-card ein-card-hover p-6 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="ein-badge ein-badge-ok" x-show="g.verified">Certified</span>
+              <span class="text-xs font-medium text-slate-600" x-text="'★ ' + (g.rating || 4.8)"></span>
+            </div>
+            <h2 class="text-base font-semibold text-slate-900" x-text="g.name"></h2>
+            <p class="text-xs text-slate-500 mt-1" x-text="g.address + ' · ' + g.city"></p>
+
+            <ul class="mt-4 pt-4 border-t border-slate-200/70 space-y-2 text-xs">
+              <template x-for="s in (g.services || []).slice(0, 3)" :key="s.name">
+                <li class="flex items-center justify-between gap-2">
+                  <span class="text-slate-700" x-text="s.name"></span>
+                  <span class="font-medium tabular-nums text-slate-900" x-text="window.msFmt.bdt(s.price)"></span>
+                </li>
+              </template>
+            </ul>
+          </div>
+
+          <div class="mt-5 pt-3 border-t border-slate-200/70 flex gap-2">
+            <a :href="'/garage?id=' + g._id" class="ein-btn ein-btn-secondary text-xs flex-1">View Packages</a>
+            <a :href="'/booking?garageId=' + g._id" class="ein-btn ein-btn-primary text-xs flex-1">Book</a>
+          </div>
+        </div>
+      </template>
+    </div>
+  </section>
+</AppLayout>

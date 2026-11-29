@@ -1,0 +1,98 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Car Wash & Care Subscriptions" description="Choose recurring monthly car wash packages or on-demand doorstep washes with PayStation billing." active="health">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="subsPage()" x-init="load()">
+    <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Car Wash &amp; Care Subscriptions</h1>
+        <p class="text-sm text-slate-500 mt-0.5">Recurring monthly doorstep care plans versus single on-demand washes.</p>
+      </div>
+      <a href="/health-dashboard" class="ein-btn ein-btn-secondary text-xs">Vehicle Health Dashboard</a>
+    </div>
+
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+
+    <!-- Plan Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
+      <template x-for="plan in plans" :key="plan.code">
+        <div class="ein-card ein-card-hover p-6 flex flex-col justify-between space-y-5">
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <span class="ein-badge capitalize" x-text="plan.billingCycle === 'monthly' ? 'Recurring Monthly' : 'On-Demand'"></span>
+              <span class="text-xs text-slate-500" x-text="plan.washesIncluded + ' wash(es)'"></span>
+            </div>
+            <h2 class="text-base font-semibold text-slate-900" x-text="plan.name"></h2>
+            <p class="text-3xl font-semibold text-slate-900 tabular-nums mt-3">
+              <span x-text="window.msFmt.bdt(plan.priceBdt)"></span>
+              <span class="text-xs font-normal text-slate-500" x-text="plan.billingCycle === 'monthly' ? ' / month' : ' one-time'"></span>
+            </p>
+            <ul class="mt-4 pt-4 border-t border-slate-200/70 space-y-2 text-xs text-slate-600">
+              <template x-for="f in plan.features" :key="f">
+                <li class="flex items-start gap-2"><span class="text-slate-900">✓</span><span x-text="f"></span></li>
+              </template>
+            </ul>
+          </div>
+          <button type="button" @click="subscribe(plan)" class="ein-btn w-full" :class="plan.code === 'monthly_essential' ? 'ein-btn-primary' : 'ein-btn-secondary'">
+            <span x-text="plan.billingCycle === 'monthly' ? 'Start Monthly Plan' : 'Book Single Wash'"></span>
+          </button>
+        </div>
+      </template>
+    </div>
+
+    <!-- Active Subscriptions -->
+    <div class="ein-card p-6" x-show="items.length > 0" x-cloak>
+      <h2 class="text-base font-semibold text-slate-900 mb-4">Your Subscriptions &amp; Wash Orders</h2>
+      <div class="space-y-3">
+        <template x-for="s in items" :key="s._id">
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/70 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div>
+              <p class="font-semibold text-sm text-slate-900" x-text="s.planName"></p>
+              <p class="text-slate-500 mt-0.5" x-text="window.msFmt.bdt(s.priceBdt) + ' · Washes remaining: ' + s.washesRemaining + (s.nextBillingDate ? ' · Next billing: ' + s.nextBillingDate : '')"></p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="ein-badge capitalize" :class="s.status === 'active' ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="s.status"></span>
+              <a :href="'/payments?purpose=garage_booking&amount=' + s.priceBdt + '&title=' + encodeURIComponent(s.planName)" class="ein-btn ein-btn-primary text-xs py-1">Pay (PayStation)</a>
+              <button type="button" x-show="s.status === 'active'" @click="setStatus(s._id, 'paused')" class="ein-btn ein-btn-secondary text-xs py-1">Pause</button>
+              <button type="button" x-show="s.status === 'paused'" @click="setStatus(s._id, 'active')" class="ein-btn ein-btn-secondary text-xs py-1">Resume</button>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    function subsPage() {
+      return {
+        plans: [],
+        items: [],
+        msg: '',
+        err: '',
+        async load() {
+          try {
+            const d = await window.msApi.get('/api/subscriptions');
+            this.plans = d.plans || [];
+            this.items = d.items || [];
+          } catch {
+            const p = await window.msApi.get('/api/subscriptions?plansOnly=true');
+            this.plans = p.plans || [];
+          }
+        },
+        async subscribe(plan) {
+          this.msg = ''; this.err = '';
+          try {
+            await window.msApi.post('/api/subscriptions', { planCode: plan.code });
+            this.msg = `${plan.name} activated! Complete billing with PayStation below.`;
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async setStatus(id, status) {
+          try { await window.msApi.patch('/api/subscriptions', { id, status }); await this.load(); }
+          catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

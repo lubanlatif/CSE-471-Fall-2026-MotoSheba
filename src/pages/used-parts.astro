@@ -1,0 +1,138 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Used Parts Marketplace" description="Community bidding marketplace for verified second-hand automotive parts in Bangladesh." active="marketplace">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="partsMarket()" x-init="load()">
+    <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Used Parts Marketplace</h1>
+        <p class="text-sm text-slate-500 mt-0.5">List, bid on, and buy verified second-hand car parts from the MotoSheba community.</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <input type="text" x-model="search" @input.debounce.300ms="load()" placeholder="Search part or model..." class="ein-input text-xs w-48" />
+        <button type="button" @click="showForm = !showForm" class="ein-btn ein-btn-primary text-xs">
+          <span x-text="showForm ? 'Close' : 'List a Used Part'"></span>
+        </button>
+      </div>
+    </div>
+
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+
+    <!-- List Used Part Form -->
+    <form x-show="showForm" x-cloak @submit.prevent="createPart()" class="ein-card p-6 mb-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <input type="text" x-model="form.title" required placeholder="Part Title (e.g. Toyota Crown OEM LED Headlight)" class="ein-input lg:col-span-2" />
+      <select x-model="form.category" class="ein-input">
+        <option value="Body & Lighting">Body &amp; Lighting</option>
+        <option value="Wheels & Tires">Wheels &amp; Tires</option>
+        <option value="Engine & Hybrid">Engine &amp; Hybrid</option>
+        <option value="Interior & Audio">Interior &amp; Audio</option>
+      </select>
+      <select x-model="form.conditionGrade" class="ein-input">
+        <option value="Grade A (Like New)">Grade A (Like New)</option>
+        <option value="Grade B (Good)">Grade B (Good)</option>
+        <option value="Grade C (Fair)">Grade C (Fair)</option>
+      </select>
+      <input type="text" x-model="form.compatibleModels" placeholder="Compatible Models (e.g. Toyota Crown 2019–2023)" class="ein-input lg:col-span-2" />
+      <input type="number" x-model.number="form.askingPrice" required placeholder="Asking Price (৳)" class="ein-input tabular-nums" />
+      <input type="text" x-model="form.city" placeholder="City (Dhaka)" class="ein-input" />
+      <textarea x-model="form.description" rows="2" placeholder="Part origin, serial number, condition notes..." class="ein-input sm:col-span-2 lg:col-span-4"></textarea>
+      <div class="sm:col-span-2 lg:col-span-4"><button type="submit" class="ein-btn ein-btn-primary text-xs">Publish Part Listing</button></div>
+    </form>
+
+    <!-- Parts Grid -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      <template x-for="part in items" :key="part._id">
+        <article class="ein-card p-5 flex flex-col justify-between space-y-4">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="ein-badge" x-text="part.conditionGrade"></span>
+              <span class="ein-badge capitalize" :class="part.status === 'accepted' ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="part.status === 'accepted' ? 'Bid Accepted' : 'Open Bidding'"></span>
+            </div>
+            <h2 class="font-semibold text-sm text-slate-900" x-text="part.title"></h2>
+            <p class="text-xs text-slate-500 mt-1" x-text="part.compatibleModels + ' · ' + part.city"></p>
+            <p class="text-xs text-slate-600 mt-2 leading-relaxed" x-text="part.description"></p>
+          </div>
+
+          <div class="pt-3 border-t border-slate-200/70 space-y-3 text-xs">
+            <div class="flex justify-between">
+              <div><span class="text-slate-500 block">Asking</span><span class="font-semibold text-slate-900 tabular-nums" x-text="window.msFmt.bdt(part.askingPrice)"></span></div>
+              <div class="text-right">
+                <span class="text-slate-500 block" x-text="(part.bids?.length || 0) + ' Bid(s)'"></span>
+                <span class="font-semibold text-slate-900 tabular-nums" x-text="part.highestBid ? window.msFmt.bdt(part.highestBid) : 'No bids yet'"></span>
+              </div>
+            </div>
+
+            <!-- Place Bid -->
+            <form x-show="part.status === 'open'" @submit.prevent="placeBid(part)" class="flex gap-2">
+              <input type="number" x-model.number="part._bidInput" required placeholder="Your bid (৳)" class="ein-input py-1.5 text-xs tabular-nums" />
+              <button type="submit" class="ein-btn ein-btn-primary text-xs py-1.5 whitespace-nowrap">Place Bid</button>
+            </form>
+
+            <!-- Seller Accept Winning Bid -->
+            <button
+              type="button"
+              x-show="part.status === 'open' && part.highestBid > 0 && ($store.auth.user?.id === part.sellerId || $store.auth.user?.role === 'admin')"
+              @click="acceptBid(part._id)"
+              class="ein-btn ein-btn-secondary w-full text-xs py-1.5"
+              x-text="'Accept ' + window.msFmt.bdt(part.highestBid) + ' (' + part.highestBidderName + ')'"
+            ></button>
+
+            <!-- Winner Checkout via PayStation -->
+            <a
+              x-show="part.status === 'accepted'"
+              :href="'/payments?purpose=garage_booking&amount=' + (part.finalPrice || part.highestBid) + '&title=' + encodeURIComponent('Used Part — ' + part.title)"
+              class="ein-btn ein-btn-primary w-full text-xs py-1.5"
+            >Pay Winning Bid (PayStation)</a>
+          </div>
+        </article>
+      </template>
+    </div>
+  </section>
+
+  <script is:inline>
+    function partsMarket() {
+      return {
+        items: [],
+        search: '',
+        showForm: false,
+        msg: '',
+        err: '',
+        form: { title: '', category: 'Body & Lighting', compatibleModels: '', conditionGrade: 'Grade A (Like New)', askingPrice: 12000, city: 'Dhaka', description: '' },
+        async load() {
+          const qs = this.search ? '?search=' + encodeURIComponent(this.search) : '';
+          try {
+            const d = await window.msApi.get('/api/parts' + qs);
+            this.items = (d.items || []).map((p) => ({ ...p, _bidInput: p.highestBid ? p.highestBid + 500 : Math.round(p.askingPrice * 0.85) }));
+          } catch (e) { this.err = e.message; }
+        },
+        async createPart() {
+          this.msg = ''; this.err = '';
+          try {
+            await window.msApi.post('/api/parts', this.form);
+            this.msg = 'Used part listed for community bidding.';
+            this.showForm = false;
+            this.form.title = ''; this.form.description = '';
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async placeBid(part) {
+          this.msg = ''; this.err = '';
+          try {
+            await window.msApi.patch('/api/parts', { id: part._id, action: 'bid', amount: part._bidInput });
+            this.msg = `Bid of ${window.msFmt.bdt(part._bidInput)} placed on ${part.title}.`;
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async acceptBid(id) {
+          this.msg = ''; this.err = '';
+          try {
+            await window.msApi.patch('/api/parts', { id, action: 'accept_bid' });
+            this.msg = 'Winning bid accepted! Buyer can now settle via PayStation.';
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

@@ -1,0 +1,28 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Policy Renewals" description="Track upcoming motor insurance renewals and request updated quotes." active="insurance">
+  <section class="max-w-5xl mx-auto px-4 sm:px-6 py-10">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Policy Renewals</h1>
+        <p class="text-sm text-slate-500">Keep your No-Claim Bonus (NCB) active with timely renewal reminders.</p>
+      </div>
+      <nav class="flex flex-wrap gap-1.5 text-xs">
+        <a href="/insurance-quote" class="ein-btn ein-btn-secondary py-1.5">Quote</a>
+        <a href="/policies" class="ein-btn ein-btn-secondary py-1.5">Policies</a>
+        <a href="/claim-prep" class="ein-btn ein-btn-secondary py-1.5">Claim Prep</a>
+        <a href="/renewals" class="ein-btn ein-btn-primary py-1.5">Renewals</a>
+      </nav>
+    </div>
+
+    <div class="ein-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div>
+        <span class="ein-badge ein-badge-sim mb-2">Simulated Renewal Schedule</span>
+        <h2 class="text-base font-semibold text-slate-900">Ready to recalculate your renewal with updated NCB?</h2>
+        <p class="text-xs text-slate-500 mt-1">Each claim-free year adds 5% No-Claim Bonus (up to 25% off base premium).</p>
+      </div>
+      <a href="/insurance-quote" class="ein-btn ein-btn-primary text-xs whitespace-nowrap">Get Renewal Quote</a>
+    </div>
+  </section>
+</AppLayout>

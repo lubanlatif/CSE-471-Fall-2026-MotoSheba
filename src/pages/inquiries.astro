@@ -1,0 +1,59 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Inquiries" description="View and respond to vehicle buyer inquiries." active="marketplace" robots="noindex,nofollow">
+  <section class="max-w-5xl mx-auto px-4 sm:px-6 py-10" x-data="inquiriesPage()" x-init="load()">
+    <h1 class="text-2xl font-semibold text-slate-900 mb-1">Inquiries</h1>
+    <p class="text-sm text-slate-500 mb-6">Direct questions between buyers, sellers, and dealers.</p>
+
+    <div x-show="err" x-cloak class="ein-card p-6 text-sm text-red-700" x-text="err"></div>
+    <div x-show="!err && items.length === 0" x-cloak class="ein-card p-8 text-center text-sm text-slate-500">No inquiries yet.</div>
+
+    <div class="space-y-4">
+      <template x-for="inq in items" :key="inq._id">
+        <div class="ein-card p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <a :href="'/listing?id=' + inq.listingId" class="font-semibold text-sm text-slate-900 hover:underline" x-text="inq.listingTitle"></a>
+              <p class="text-xs text-slate-500" x-text="'From: ' + inq.buyerName + ' · ' + window.msFmt.datetime(inq.createdAt)"></p>
+            </div>
+            <span class="ein-badge capitalize" :class="inq.status === 'replied' ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="inq.status"></span>
+          </div>
+          <p class="text-sm text-slate-700 bg-slate-50 rounded-lg p-3" x-text="inq.message"></p>
+          <template x-if="inq.reply">
+            <div class="text-sm text-slate-800 bg-emerald-50/60 border border-emerald-200/70 rounded-lg p-3">
+              <span class="text-xs font-semibold block text-emerald-900 mb-0.5">Seller Reply:</span>
+              <span x-text="inq.reply"></span>
+            </div>
+          </template>
+          <form @submit.prevent="reply(inq)" class="flex gap-2 pt-1">
+            <input type="text" x-model="inq._draft" placeholder="Write a reply..." class="ein-input text-xs" />
+            <button type="submit" class="ein-btn ein-btn-secondary text-xs whitespace-nowrap">Send Reply</button>
+          </form>
+        </div>
+      </template>
+    </div>
+  </section>
+
+  <script is:inline>
+    function inquiriesPage() {
+      return {
+        items: [],
+        err: '',
+        async load() {
+          try {
+            const d = await window.msApi.get('/api/inquiries');
+            this.items = (d.items || []).map((i) => ({ ...i, _draft: '' }));
+          } catch (e) { this.err = e.message; }
+        },
+        async reply(inq) {
+          if (!inq._draft) return;
+          try {
+            await window.msApi.patch('/api/inquiries', { id: inq._id, reply: inq._draft });
+            this.load();
+          } catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

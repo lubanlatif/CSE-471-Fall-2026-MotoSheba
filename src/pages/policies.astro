@@ -1,0 +1,48 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Insurance Policies" description="Compare simulated insurance products and review your policy applications." active="insurance">
+  <section class="max-w-5xl mx-auto px-4 sm:px-6 py-10" x-data="{ insurers: [], apps: [], async load(){ const i = await window.msApi.get('/api/insurance/compare'); this.insurers = i.items || []; try { const a = await window.msApi.get('/api/applications?type=insurance'); this.apps = a.items || []; } catch {} } }" x-init="load()">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Insurance Policies &amp; Comparison</h1>
+        <p class="text-sm text-slate-500">Compare simulated motor insurance packages side by side.</p>
+      </div>
+      <nav class="flex flex-wrap gap-1.5 text-xs">
+        <a href="/insurance-quote" class="ein-btn ein-btn-secondary py-1.5">Quote</a>
+        <a href="/policies" class="ein-btn ein-btn-primary py-1.5">Policies</a>
+        <a href="/claim-prep" class="ein-btn ein-btn-secondary py-1.5">Claim Prep</a>
+        <a href="/renewals" class="ein-btn ein-btn-secondary py-1.5">Renewals</a>
+      </nav>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5 mb-8">
+      <template x-for="ins in insurers" :key="ins._id">
+        <div class="ein-card p-6 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="font-semibold text-base text-slate-900" x-text="ins.name"></h2>
+            <span class="ein-badge ein-badge-sim">Simulated</span>
+          </div>
+          <template x-for="p in (ins.products || [])" :key="p.name">
+            <div class="p-3.5 rounded-lg bg-slate-50 border border-slate-200/70 text-xs">
+              <p class="font-semibold text-slate-900" x-text="p.name + ' (' + p.ratePct + '%)'"></p>
+              <p class="text-slate-600 mt-0.5" x-text="p.coverage"></p>
+            </div>
+          </template>
+        </div>
+      </template>
+    </div>
+
+    <div class="ein-card p-6" x-show="apps.length > 0" x-cloak>
+      <h2 class="text-base font-semibold text-slate-900 mb-3">Your Policy Applications</h2>
+      <div class="space-y-2 text-xs">
+        <template x-for="a in apps" :key="a._id">
+          <div class="p-3 rounded-lg bg-slate-50 flex items-center justify-between">
+            <span x-text="a.providerName + ' · ' + window.msFmt.bdt(a.requestedAmount)"></span>
+            <span class="ein-badge capitalize" x-text="a.status"></span>
+          </div>
+        </template>
+      </div>
+    </div>
+  </section>
+</AppLayout>

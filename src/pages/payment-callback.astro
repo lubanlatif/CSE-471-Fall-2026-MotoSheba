@@ -1,0 +1,70 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Payment Verification" description="Server-verified PayStation payment receipt." robots="noindex,nofollow">
+  <section class="max-w-lg mx-auto px-4 py-14" x-data="paymentCallback()" x-init="verify()">
+    <div class="ein-card p-6 sm:p-8 text-center space-y-5">
+      <div x-show="loading" class="py-8 text-sm text-slate-500">Verifying transaction with PayStation...</div>
+
+      <div x-show="!loading && err" x-cloak class="space-y-4">
+        <span class="ein-badge ein-badge-err">Verification Error</span>
+        <h1 class="text-xl font-semibold text-slate-900">Could not verify payment</h1>
+        <p class="text-xs text-slate-600" x-text="err"></p>
+        <a href="/payments" class="ein-btn ein-btn-secondary text-xs">Return to Payments</a>
+      </div>
+
+      <div x-show="!loading && payment" x-cloak class="space-y-5">
+        <span
+          class="ein-badge capitalize"
+          :class="payment?.status === 'paid' ? 'ein-badge-ok' : 'ein-badge-err'"
+          x-text="payment?.status === 'paid' ? 'Payment Verified' : 'Payment ' + payment?.status"
+        ></span>
+
+        <h1 class="text-2xl font-semibold text-slate-900" x-text="payment?.status === 'paid' ? 'Payment Successful' : 'Payment Not Completed'"></h1>
+        <p class="text-sm text-slate-600" x-text="payment?.title"></p>
+
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/70 text-left text-xs space-y-2">
+          <div class="flex justify-between"><span class="text-slate-500">Invoice Number</span><span class="font-mono text-slate-900" x-text="payment?.invoiceNumber"></span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Transaction ID</span><span class="font-mono text-slate-900" x-text="payment?.trxId || '—'"></span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Channel</span><span class="text-slate-900" x-text="payment?.paymentMethod || 'PayStation Sandbox'"></span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Amount</span><span class="font-semibold tabular-nums text-slate-900" x-text="window.msFmt.bdt(payment?.amount)"></span></div>
+          <div class="flex justify-between"><span class="text-slate-500">Verified At</span><span class="text-slate-900" x-text="window.msFmt.datetime(payment?.updatedAt)"></span></div>
+        </div>
+
+        <div class="flex flex-wrap justify-center gap-2 pt-1">
+          <a href="/payments" class="ein-btn ein-btn-primary text-xs">View All Payments</a>
+          <a href="/reservations" class="ein-btn ein-btn-secondary text-xs">Reservations</a>
+          <a href="/my-applications" class="ein-btn ein-btn-secondary text-xs">Applications</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    function paymentCallback() {
+      return {
+        loading: true,
+        payment: null,
+        err: '',
+        async verify() {
+          const qs = new URLSearchParams(window.location.search);
+          const invoice = qs.get('invoice_number') || qs.get('invoice') || '';
+          const trxId = qs.get('trx_id') || '';
+          if (!invoice) {
+            this.err = 'Missing invoice_number in callback URL.';
+            this.loading = false;
+            return;
+          }
+          try {
+            const d = await window.msApi.get('/api/payments/verify?invoice=' + encodeURIComponent(invoice) + (trxId ? '&trx_id=' + encodeURIComponent(trxId) : ''));
+            this.payment = d.payment;
+          } catch (e) {
+            this.err = e.message;
+          } finally {
+            this.loading = false;
+          }
+        },
+      };
+    }
+  </script>
+</AppLayout>

@@ -1,0 +1,136 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Vehicle Details" description="Inspect verified specifications, inquire with the seller, or request a reservation." active="marketplace">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="listingDetail()" x-init="load()">
+    <nav aria-label="Breadcrumb" class="text-xs text-slate-500 mb-6 flex items-center gap-1.5">
+      <a href="/" class="hover:text-slate-900">Home</a>
+      <span>/</span>
+      <a href="/listings" class="hover:text-slate-900">Marketplace</a>
+      <span>/</span>
+      <span class="text-slate-900 font-medium" x-text="car?.title || 'Vehicle'"></span>
+    </nav>
+
+    <div x-show="loading" class="ein-card h-96 animate-pulse"></div>
+    <div x-show="!loading && !car" x-cloak class="ein-card p-10 text-center text-sm text-slate-600">
+      Vehicle not found. <a href="/listings" class="underline text-slate-900">Return to marketplace</a>
+    </div>
+
+    <div x-show="!loading && car" x-cloak class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+      <!-- Left: Photo & Specs -->
+      <div class="lg:col-span-7 space-y-6">
+        <div class="ein-card p-2 overflow-hidden">
+          <img :src="car?.imageUrl || '/images/car-sedan.jpg'" :alt="car?.title" class="w-full aspect-[16/10] object-cover rounded-xl" />
+        </div>
+
+        <div class="ein-card p-6">
+          <h2 class="text-base font-semibold text-slate-900 mb-4">Vehicle Specifications</h2>
+          <dl class="grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
+            <div><dt class="text-slate-500">Make</dt><dd class="font-medium text-slate-900 mt-0.5" x-text="car?.make"></dd></div>
+            <div><dt class="text-slate-500">Model</dt><dd class="font-medium text-slate-900 mt-0.5" x-text="car?.model"></dd></div>
+            <div><dt class="text-slate-500">Year</dt><dd class="font-medium text-slate-900 mt-0.5" x-text="car?.year"></dd></div>
+            <div><dt class="text-slate-500">Condition</dt><dd class="font-medium text-slate-900 mt-0.5 capitalize" x-text="car?.condition"></dd></div>
+            <div><dt class="text-slate-500">Engine</dt><dd class="font-medium text-slate-900 mt-0.5" x-text="(car?.engineCc || 0) + ' cc'"></dd></div>
+            <div><dt class="text-slate-500">Fuel</dt><dd class="font-medium text-slate-900 mt-0.5" x-text="car?.fuelType"></dd></div>
+            <div><dt class="text-slate-500">Transmission</dt><dd class="font-medium text-slate-900 mt-0.5" x-text="car?.transmission"></dd></div>
+            <div><dt class="text-slate-500">Mileage</dt><dd class="font-medium text-slate-900 mt-0.5" x-text="Number(car?.mileageKm || 0).toLocaleString() + ' km'"></dd></div>
+            <div><dt class="text-slate-500">Chassis</dt><dd class="font-medium text-slate-900 mt-0.5 font-mono" x-text="car?.chassisNo || '—'"></dd></div>
+          </dl>
+          <p class="text-sm text-slate-600 leading-relaxed mt-5 pt-5 border-t border-slate-200/70" x-text="car?.description"></p>
+        </div>
+      </div>
+
+      <!-- Right: Price, Actions, Inquiry & Reservation -->
+      <div class="lg:col-span-5 space-y-5">
+        <div class="ein-card p-6">
+          <div class="flex items-center gap-2 mb-2">
+            <span class="ein-badge capitalize" x-text="car?.condition"></span>
+            <span class="ein-badge ein-badge-ok" x-show="car?.sellerVerified">Verified Seller</span>
+          </div>
+          <h1 class="text-2xl font-semibold text-slate-900" x-text="car?.title"></h1>
+          <p class="text-xs text-slate-500 mt-1" x-text="(car?.sellerName || '') + ' · ' + (car?.city || '')"></p>
+
+          <p class="text-3xl font-semibold text-slate-900 tabular-nums mt-5" x-text="window.msFmt.bdt(car?.price)"></p>
+
+          <div class="mt-5 flex flex-wrap gap-2">
+            <a
+              x-show="passportId"
+              x-cloak
+              :href="'/vehicle-passport?public=' + passportId"
+              class="ein-btn ein-btn-primary text-xs w-full"
+            >View Verified Digital Passport</a>
+            <a :href="'/loan-calculator?price=' + car?.price" class="ein-btn ein-btn-secondary text-xs flex-1">Estimate Loan</a>
+            <a :href="'/insurance-quote?value=' + car?.price + '&year=' + car?.year" class="ein-btn ein-btn-secondary text-xs flex-1">Insurance Quote</a>
+            <a :href="'/booking?vehicle=' + encodeURIComponent(car?.title || '')" class="ein-btn ein-btn-secondary text-xs w-full">Book Pre-Purchase Inspection</a>
+          </div>
+        </div>
+
+        <!-- Reserve Vehicle -->
+        <div class="ein-card p-6">
+          <h2 class="text-sm font-semibold text-slate-900 mb-3">Request Reservation</h2>
+          <div x-show="resMsg" x-cloak class="mb-3 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="resMsg"></div>
+          <div x-show="resErr" x-cloak class="mb-3 p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="resErr"></div>
+          <form @submit.prevent="reserve()" class="space-y-3">
+            <input type="date" x-model="resDate" required class="ein-input" />
+            <input type="text" x-model="resNotes" placeholder="Preferred viewing time or notes" class="ein-input" />
+            <button type="submit" class="ein-btn ein-btn-primary w-full">Request Reservation</button>
+          </form>
+        </div>
+
+        <!-- Ask Seller -->
+        <div class="ein-card p-6">
+          <h2 class="text-sm font-semibold text-slate-900 mb-3">Send Inquiry to Seller</h2>
+          <div x-show="inqMsg" x-cloak class="mb-3 p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="inqMsg"></div>
+          <div x-show="inqErr" x-cloak class="mb-3 p-2.5 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="inqErr"></div>
+          <form @submit.prevent="sendInquiry()" class="space-y-3">
+            <textarea x-model="inqText" rows="3" required placeholder="Ask about auction sheet, service history, or test drive..." class="ein-input"></textarea>
+            <button type="submit" class="ein-btn ein-btn-secondary w-full">Send Inquiry</button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    function listingDetail() {
+      return {
+        car: null,
+        passportId: null,
+        loading: true,
+        resDate: '',
+        resNotes: '',
+        resMsg: '',
+        resErr: '',
+        inqText: '',
+        inqMsg: '',
+        inqErr: '',
+        async load() {
+          const id = new URLSearchParams(window.location.search).get('id');
+          if (!id) { this.loading = false; return; }
+          try {
+            const d = await window.msApi.get('/api/listings/' + id);
+            this.car = d.item;
+            this.passportId = d.passportId || null;
+          } catch {}
+          this.loading = false;
+        },
+        async reserve() {
+          this.resMsg = ''; this.resErr = '';
+          try {
+            await window.msApi.post('/api/reservations', { listingId: this.car._id, preferredDate: this.resDate, notes: this.resNotes });
+            this.resMsg = 'Reservation requested! Track its timeline in Reservations.';
+            this.resNotes = '';
+          } catch (e) { this.resErr = e.message; }
+        },
+        async sendInquiry() {
+          this.inqMsg = ''; this.inqErr = '';
+          try {
+            await window.msApi.post('/api/inquiries', { listingId: this.car._id, message: this.inqText });
+            this.inqMsg = 'Inquiry sent to seller.';
+            this.inqText = '';
+          } catch (e) { this.inqErr = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

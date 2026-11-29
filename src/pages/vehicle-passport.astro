@@ -1,0 +1,325 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout
+  title="Vehicle Digital Passport"
+  description="Track BRTA document expiries, verified garage service history, inspection scores, and share a PII-free public Vehicle Digital Passport."
+  active="passport"
+>
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="passportPage()" x-init="init()">
+    <!-- PUBLIC READ-ONLY MODE (?public=VEHICLE_ID) -->
+    <template x-if="publicMode">
+      <div class="space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <div class="flex flex-wrap items-center gap-2 mb-1.5">
+              <span class="ein-badge ein-badge-ok">Verified Digital Passport</span>
+              <span class="ein-badge">Read-Only &middot; Owner PII Stripped</span>
+            </div>
+            <h1 class="text-2xl font-semibold text-slate-900" x-text="pub?.vehicle ? (pub.vehicle.year + ' ' + pub.vehicle.make + ' ' + pub.vehicle.model) : 'Vehicle Digital Passport'"></h1>
+            <p class="text-xs text-slate-500 mt-1" x-text="pub?.privacyNotice || ''"></p>
+          </div>
+          <a href="/listings" class="ein-btn ein-btn-secondary text-xs">Browse Marketplace</a>
+        </div>
+
+        <div x-show="err" x-cloak class="ein-card p-6 text-sm text-red-700" x-text="err"></div>
+
+        <div x-show="pub?.vehicle" x-cloak class="space-y-6">
+          <!-- Specs & BRTA Compliance -->
+          <div class="ein-card p-6 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+            <div><span class="text-slate-500 block">Registration</span><span class="font-semibold text-slate-900 font-mono mt-0.5 block" x-text="pub?.vehicle?.registrationNumber"></span></div>
+            <div><span class="text-slate-500 block">Chassis No</span><span class="font-semibold text-slate-900 font-mono mt-0.5 block" x-text="pub?.vehicle?.chassisNo"></span></div>
+            <div><span class="text-slate-500 block">Recorded Mileage</span><span class="font-semibold text-slate-900 tabular-nums mt-0.5 block" x-text="Number(pub?.vehicle?.mileageKm || 0).toLocaleString() + ' km'"></span></div>
+            <div><span class="text-slate-500 block">Latest Inspection</span><span class="font-semibold text-slate-900 mt-0.5 block" x-text="pub?.inspections?.length ? (pub.inspections[0].score + ' / 100') : 'None yet'"></span></div>
+          </div>
+
+          <div class="ein-card p-6">
+            <h2 class="text-sm font-semibold text-slate-900 mb-3">BRTA Compliance Expiries</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between">
+                <div><span class="text-slate-500 block">Tax Token</span><span class="font-medium text-slate-900" x-text="pub?.vehicle?.brtaExpiries?.taxTokenExpiry || 'Not set'"></span></div>
+                <span class="ein-badge" :class="expiryBadge(pub?.vehicle?.brtaExpiries?.taxTokenExpiry).cls" x-text="expiryBadge(pub?.vehicle?.brtaExpiries?.taxTokenExpiry).label"></span>
+              </div>
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between">
+                <div><span class="text-slate-500 block">Fitness</span><span class="font-medium text-slate-900" x-text="pub?.vehicle?.brtaExpiries?.fitnessExpiry || 'Not set'"></span></div>
+                <span class="ein-badge" :class="expiryBadge(pub?.vehicle?.brtaExpiries?.fitnessExpiry).cls" x-text="expiryBadge(pub?.vehicle?.brtaExpiries?.fitnessExpiry).label"></span>
+              </div>
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70 flex items-center justify-between">
+                <div><span class="text-slate-500 block">Insurance</span><span class="font-medium text-slate-900" x-text="pub?.vehicle?.brtaExpiries?.insuranceExpiry || 'Not set'"></span></div>
+                <span class="ein-badge" :class="expiryBadge(pub?.vehicle?.brtaExpiries?.insuranceExpiry).cls" x-text="expiryBadge(pub?.vehicle?.brtaExpiries?.insuranceExpiry).label"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Verified Service Timeline -->
+          <div class="ein-card p-6">
+            <h2 class="text-sm font-semibold text-slate-900 mb-4">Verified Garage Service History</h2>
+            <div x-show="(pub?.serviceRecords || []).length === 0" class="text-xs text-slate-500">No verified garage service records logged yet.</div>
+            <ol class="border-l border-slate-200 pl-4 space-y-4">
+              <template x-for="rec in (pub?.serviceRecords || [])" :key="rec._id">
+                <li class="text-xs">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="font-semibold text-slate-900" x-text="rec.workCompleted"></span>
+                    <span class="ein-badge ein-badge-ok">Verified Garage</span>
+                    <span class="text-slate-500" x-text="window.msFmt.date(rec.serviceDate)"></span>
+                  </div>
+                  <p class="text-slate-600 mt-1" x-text="rec.garageName + (rec.partsUsed ? ' · Parts: ' + rec.partsUsed : '') + (rec.invoiceTotal ? ' · ' + window.msFmt.bdt(rec.invoiceTotal) : '')"></p>
+                </li>
+              </template>
+            </ol>
+          </div>
+
+          <!-- Inspection Reports -->
+          <div class="ein-card p-6" x-show="(pub?.inspections || []).length > 0">
+            <h2 class="text-sm font-semibold text-slate-900 mb-4">Official Condition Inspections</h2>
+            <div class="space-y-4">
+              <template x-for="ins in (pub?.inspections || [])" :key="ins._id">
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/70 space-y-3 text-xs">
+                  <div class="flex items-center justify-between">
+                    <span class="font-semibold text-slate-900 text-sm" x-text="'Condition Score: ' + ins.score + ' / 100'"></span>
+                    <span class="text-slate-500" x-text="window.msFmt.date(ins.inspectionDate)"></span>
+                  </div>
+                  <p class="text-slate-600" x-text="ins.summary"></p>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2" x-show="(ins.checklistItems || []).length > 0">
+                    <template x-for="c in (ins.checklistItems || [])" :key="c.category">
+                      <div class="flex items-center justify-between bg-white px-3 py-2 rounded-lg border border-slate-200/70">
+                        <span class="font-medium text-slate-800" x-text="c.category"></span>
+                        <span class="ein-badge" :class="c.status === 'Pass' ? 'ein-badge-ok' : (c.status === 'Fail' ? 'ein-badge-err' : 'ein-badge-warn')" x-text="c.status"></span>
+                      </div>
+                    </template>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+
+    <!-- AUTHENTICATED OWNER MODE -->
+    <template x-if="!publicMode">
+      <div class="space-y-6">
+        <div class="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <h1 class="text-2xl font-semibold text-slate-900">Vehicle Digital Passport</h1>
+            <p class="text-sm text-slate-500 mt-0.5">Register your vehicles, monitor BRTA expiries, log maintenance, and share a PII-stripped public passport.</p>
+          </div>
+          <div class="flex gap-2">
+            <a href="/inspection-report" class="ein-btn ein-btn-secondary text-xs">Inspection Reports</a>
+            <button type="button" @click="showRegister = !showRegister" class="ein-btn ein-btn-primary text-xs">
+              <span x-text="showRegister ? 'Close Form' : 'Register Vehicle'"></span>
+            </button>
+          </div>
+        </div>
+
+        <div x-show="err" x-cloak class="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+        <div x-show="msg" x-cloak class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+
+        <!-- Register Vehicle Form -->
+        <form x-show="showRegister" x-cloak @submit.prevent="registerVehicle()" class="ein-card p-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <input type="text" x-model="regForm.make" required placeholder="Make (e.g. Toyota)" class="ein-input" />
+          <input type="text" x-model="regForm.model" required placeholder="Model (e.g. Premio F-EX)" class="ein-input" />
+          <input type="number" x-model.number="regForm.year" required placeholder="Year" class="ein-input" />
+          <input type="number" x-model.number="regForm.mileageKm" placeholder="Mileage (km)" class="ein-input" />
+          <input type="text" x-model="regForm.registrationNumber" placeholder="Reg No (DHAKA METRO-GA-39-4821)" class="ein-input lg:col-span-2" />
+          <input type="text" x-model="regForm.chassisNo" placeholder="Chassis No (e.g. NZT260-3109281)" class="ein-input lg:col-span-2" />
+          <div>
+            <label class="block text-[11px] text-slate-500 mb-1">Tax Token Expiry</label>
+            <input type="date" x-model="regForm.brtaExpiries.taxTokenExpiry" class="ein-input text-xs" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-500 mb-1">Fitness Expiry</label>
+            <input type="date" x-model="regForm.brtaExpiries.fitnessExpiry" class="ein-input text-xs" />
+          </div>
+          <div>
+            <label class="block text-[11px] text-slate-500 mb-1">Insurance Expiry</label>
+            <input type="date" x-model="regForm.brtaExpiries.insuranceExpiry" class="ein-input text-xs" />
+          </div>
+          <div class="flex items-end">
+            <button type="submit" class="ein-btn ein-btn-primary w-full">Save Vehicle</button>
+          </div>
+        </form>
+
+        <!-- My Vehicles Selector -->
+        <div x-show="vehicles.length === 0 && !err" x-cloak class="ein-card p-8 text-center text-sm text-slate-500">
+          No registered vehicles yet. Click <strong>Register Vehicle</strong> or sign in as a demo buyer (<code class="font-mono">buyer@motosheba.com</code>) to view seeded passports.
+        </div>
+
+        <div x-show="vehicles.length > 0" x-cloak class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-4 space-y-2.5">
+            <template x-for="v in vehicles" :key="v._id">
+              <button
+                type="button"
+                @click="selectVehicle(v._id)"
+                class="ein-card p-4 w-full text-left transition-all"
+                :class="selected?.vehicle?._id === v._id ? 'ring-2 ring-slate-900' : 'hover:border-slate-300'"
+              >
+                <p class="font-semibold text-sm text-slate-900" x-text="v.year + ' ' + v.make + ' ' + v.model"></p>
+                <p class="text-xs font-mono text-slate-500 mt-0.5" x-text="v.registrationNumber || v.chassisNo || 'Unregistered'"></p>
+                <div class="flex items-center justify-between mt-2.5 text-[11px]">
+                  <span class="text-slate-500" x-text="Number(v.mileageKm || 0).toLocaleString() + ' km'"></span>
+                  <span class="ein-badge" :class="v.publicPassportEnabled ? 'ein-badge-ok' : ''" x-text="v.publicPassportEnabled ? 'Public Share On' : 'Private'"></span>
+                </div>
+              </button>
+            </template>
+          </div>
+
+          <div class="lg:col-span-8 space-y-5" x-show="selected?.vehicle" x-cloak>
+            <!-- Shareable Passport Bar -->
+            <div class="ein-card p-5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base font-semibold text-slate-900" x-text="selected?.vehicle?.year + ' ' + selected?.vehicle?.make + ' ' + selected?.vehicle?.model"></h2>
+                <p class="text-xs text-slate-500 font-mono" x-text="(selected?.vehicle?.registrationNumber || 'No Reg') + ' · Chassis: ' + (selected?.vehicle?.chassisNo || '—')"></p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button type="button" @click="togglePublic()" class="ein-btn ein-btn-secondary text-xs py-1.5" x-text="selected?.vehicle?.publicPassportEnabled ? 'Disable Public Share' : 'Enable Public Share'"></button>
+                <a
+                  x-show="selected?.vehicle?.publicPassportEnabled"
+                  :href="'/vehicle-passport?public=' + selected?.vehicle?._id"
+                  target="_blank"
+                  class="ein-btn ein-btn-primary text-xs py-1.5"
+                >Open Shareable Passport</a>
+              </div>
+            </div>
+
+            <!-- BRTA Expiries -->
+            <div class="ein-card p-5">
+              <div class="flex items-center justify-between mb-3">
+                <h3 class="text-sm font-semibold text-slate-900">BRTA Document Expiries</h3>
+                <a href="/insurance-quote" class="text-xs text-slate-600 underline hover:text-slate-900">Renew Insurance</a>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+                  <div class="flex justify-between mb-1"><span class="text-slate-500">Tax Token</span><span class="ein-badge" :class="expiryBadge(selected?.vehicle?.brtaExpiries?.taxTokenExpiry).cls" x-text="expiryBadge(selected?.vehicle?.brtaExpiries?.taxTokenExpiry).label"></span></div>
+                  <p class="font-medium text-slate-900" x-text="selected?.vehicle?.brtaExpiries?.taxTokenExpiry || 'Not set'"></p>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+                  <div class="flex justify-between mb-1"><span class="text-slate-500">Fitness</span><span class="ein-badge" :class="expiryBadge(selected?.vehicle?.brtaExpiries?.fitnessExpiry).cls" x-text="expiryBadge(selected?.vehicle?.brtaExpiries?.fitnessExpiry).label"></span></div>
+                  <p class="font-medium text-slate-900" x-text="selected?.vehicle?.brtaExpiries?.fitnessExpiry || 'Not set'"></p>
+                </div>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+                  <div class="flex justify-between mb-1"><span class="text-slate-500">Insurance</span><span class="ein-badge" :class="expiryBadge(selected?.vehicle?.brtaExpiries?.insuranceExpiry).cls" x-text="expiryBadge(selected?.vehicle?.brtaExpiries?.insuranceExpiry).label"></span></div>
+                  <p class="font-medium text-slate-900" x-text="selected?.vehicle?.brtaExpiries?.insuranceExpiry || 'Not set'"></p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Provenance-Tagged Service Timeline -->
+            <div class="ein-card p-5 space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-semibold text-slate-900">Service &amp; Inspection Timeline</h3>
+                <a :href="'/booking?vehicle=' + encodeURIComponent((selected?.vehicle?.year || '') + ' ' + (selected?.vehicle?.make || '') + ' ' + (selected?.vehicle?.model || ''))" class="ein-btn ein-btn-secondary text-xs py-1">Book Verified Service</a>
+              </div>
+
+              <div x-show="(selected?.serviceRecords || []).length === 0" class="text-xs text-slate-500">No service records yet.</div>
+              <ol class="border-l border-slate-200 pl-4 space-y-3 text-xs">
+                <template x-for="r in (selected?.serviceRecords || [])" :key="r._id">
+                  <li>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="font-semibold text-slate-900" x-text="r.workCompleted"></span>
+                      <span class="ein-badge" :class="r.provenanceStatus === 'verified' ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="r.provenanceStatus === 'verified' ? 'Verified' : 'Owner-reported'"></span>
+                      <span class="text-slate-500" x-text="window.msFmt.date(r.serviceDate)"></span>
+                    </div>
+                    <p class="text-slate-600 mt-0.5" x-text="r.garageName + (r.partsUsed ? ' · ' + r.partsUsed : '') + (r.invoiceTotal ? ' · ' + window.msFmt.bdt(r.invoiceTotal) : '')"></p>
+                  </li>
+                </template>
+              </ol>
+
+              <!-- Log Owner-Reported Service Entry -->
+              <form @submit.prevent="addOwnerLog()" class="pt-4 border-t border-slate-200/70 grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                <input type="text" x-model="ownerLog.workCompleted" required placeholder="Add owner-reported service (e.g. Oil Change)" class="ein-input text-xs sm:col-span-2" />
+                <input type="number" x-model.number="ownerLog.invoiceTotal" placeholder="Cost (৳)" class="ein-input text-xs" />
+                <button type="submit" class="ein-btn ein-btn-secondary text-xs">Add Log</button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </template>
+  </section>
+
+  <script is:inline>
+    function passportPage() {
+      return {
+        publicMode: false,
+        pub: null,
+        vehicles: [],
+        selected: null,
+        showRegister: false,
+        msg: '',
+        err: '',
+        regForm: {
+          make: '', model: '', year: 2022, mileageKm: 18000, registrationNumber: '', chassisNo: '',
+          brtaExpiries: { taxTokenExpiry: '', fitnessExpiry: '', insuranceExpiry: '' },
+        },
+        ownerLog: { workCompleted: '', invoiceTotal: 0 },
+        async init() {
+          const qs = new URLSearchParams(window.location.search);
+          const pubId = qs.get('public');
+          if (pubId) {
+            this.publicMode = true;
+            try {
+              this.pub = await window.msApi.get('/api/vehicles/public-passport?id=' + encodeURIComponent(pubId));
+            } catch (e) { this.err = e.message; }
+            return;
+          }
+          await this.loadVehicles();
+        },
+        async loadVehicles() {
+          try {
+            const d = await window.msApi.get('/api/vehicles');
+            this.vehicles = d.items || [];
+            if (this.vehicles.length > 0) {
+              await this.selectVehicle(this.vehicles[0]._id);
+            }
+          } catch (e) { this.err = e.message; }
+        },
+        async selectVehicle(id) {
+          try {
+            this.selected = await window.msApi.get('/api/vehicles?id=' + id);
+          } catch (e) { this.err = e.message; }
+        },
+        async registerVehicle() {
+          this.msg = ''; this.err = '';
+          try {
+            const d = await window.msApi.post('/api/vehicles', this.regForm);
+            this.showRegister = false;
+            this.msg = 'Vehicle registered in your Digital Passport.';
+            await this.loadVehicles();
+            if (d.vehicle?._id) await this.selectVehicle(d.vehicle._id);
+          } catch (e) { this.err = e.message; }
+        },
+        async togglePublic() {
+          if (!this.selected?.vehicle) return;
+          const next = !this.selected.vehicle.publicPassportEnabled;
+          try {
+            await window.msApi.patch('/api/vehicles', { vehicleId: this.selected.vehicle._id, publicPassportEnabled: next });
+            this.msg = next ? 'Public read-only passport sharing enabled (owner PII stripped).' : 'Public passport sharing disabled.';
+            await this.loadVehicles();
+            await this.selectVehicle(this.selected.vehicle._id);
+          } catch (e) { this.err = e.message; }
+        },
+        async addOwnerLog() {
+          if (!this.selected?.vehicle) return;
+          this.msg = ''; this.err = '';
+          try {
+            await window.msApi.patch('/api/vehicles', {
+              vehicleId: this.selected.vehicle._id,
+              addOwnerRecord: { workCompleted: this.ownerLog.workCompleted, invoiceTotal: this.ownerLog.invoiceTotal },
+            });
+            this.ownerLog = { workCompleted: '', invoiceTotal: 0 };
+            this.msg = 'Owner-reported service entry appended to timeline.';
+            await this.selectVehicle(this.selected.vehicle._id);
+          } catch (e) { this.err = e.message; }
+        },
+        expiryBadge(dateStr) {
+          if (!dateStr) return { label: 'Unset', cls: '' };
+          const days = Math.ceil((new Date(dateStr).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+          if (days < 0) return { label: 'Expired', cls: 'ein-badge-err' };
+          if (days <= 15) return { label: days + 'd left', cls: 'ein-badge-warn' };
+          return { label: 'Valid', cls: 'ein-badge-ok' };
+        },
+      };
+    }
+  </script>
+</AppLayout>

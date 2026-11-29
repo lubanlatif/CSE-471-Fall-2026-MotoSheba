@@ -1,0 +1,44 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Lenders Directory (Simulated)" description="Compare simulated auto loan lenders and rates on MotoSheba." active="financing">
+  <section class="max-w-5xl mx-auto px-4 sm:px-6 py-10" x-data="{ items: [], async load(){ const d = await window.msApi.get('/api/providers?type=lender'); this.items = d.items || []; } }" x-init="load()">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Lenders Directory</h1>
+        <p class="text-sm text-slate-500">All listed financial institutions are simulated prototype providers.</p>
+      </div>
+      <nav class="flex flex-wrap gap-1.5 text-xs">
+        <a href="/loan-calculator" class="ein-btn ein-btn-secondary py-1.5">Calculator</a>
+        <a href="/lenders" class="ein-btn ein-btn-primary py-1.5">Lenders (Sim)</a>
+        <a href="/finance-apply" class="ein-btn ein-btn-secondary py-1.5">Apply</a>
+        <a href="/my-applications" class="ein-btn ein-btn-secondary py-1.5">My Applications</a>
+      </nav>
+    </div>
+
+    <div class="space-y-4">
+      <template x-for="p in items" :key="p._id">
+        <div class="ein-card p-6">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 class="text-base font-semibold text-slate-900" x-text="p.name"></h2>
+              <p class="text-xs text-slate-500" x-text="'Min monthly income: ' + window.msFmt.bdt(p.rules?.minIncome) + ' · Typical review: ' + (p.rules?.turnaroundHours || 48) + 'h'"></p>
+            </div>
+            <span class="ein-badge ein-badge-sim">Simulated Provider</span>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <template x-for="prod in (p.products || [])" :key="prod.name">
+              <div class="p-4 rounded-xl bg-slate-50/80 border border-slate-200/70 flex items-center justify-between gap-3">
+                <div>
+                  <p class="font-medium text-sm text-slate-900" x-text="prod.name"></p>
+                  <p class="text-xs text-slate-500 mt-0.5" x-text="prod.ratePct + '% p.a. · Up to ' + prod.maxTermMonths + ' mo · Max LTV ' + prod.maxLtvPct + '%'"></p>
+                </div>
+                <a :href="'/finance-apply?providerId=' + p._id" class="ein-btn ein-btn-primary text-xs py-1.5 whitespace-nowrap">Apply</a>
+              </div>
+            </template>
+          </div>
+        </div>
+      </template>
+    </div>
+  </section>
+</AppLayout>

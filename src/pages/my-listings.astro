@@ -1,0 +1,99 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="My Listings" description="Create and manage your vehicle listings on MotoSheba." active="marketplace" robots="noindex,nofollow">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="myListings()" x-init="load()">
+    <div class="flex items-end justify-between mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">My Vehicle Listings</h1>
+        <p class="text-sm text-slate-500 mt-0.5">Post new cars for admin moderation or update pricing and availability.</p>
+      </div>
+    </div>
+
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+
+    <!-- Create Listing Form -->
+    <div class="ein-card p-6 mb-8">
+      <h2 class="text-base font-semibold text-slate-900 mb-4">Create New Listing</h2>
+      <form @submit.prevent="create()" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <input type="text" x-model="form.title" required placeholder="Listing title (e.g. 2023 Toyota Premio)" class="ein-input lg:col-span-2" />
+        <input type="text" x-model="form.make" required placeholder="Make (Toyota)" class="ein-input" />
+        <input type="text" x-model="form.model" required placeholder="Model (Premio)" class="ein-input" />
+        <input type="number" x-model="form.year" required placeholder="Year" class="ein-input" />
+        <input type="number" x-model="form.price" required placeholder="Price (BDT)" class="ein-input" />
+        <select x-model="form.condition" class="ein-input">
+          <option value="reconditioned">Reconditioned</option>
+          <option value="new">New</option>
+          <option value="used">Used</option>
+        </select>
+        <select x-model="form.imageUrl" class="ein-input">
+          <option value="/images/car-sedan.jpg">Studio Sedan Photo</option>
+          <option value="/images/car-suv.jpg">Studio SUV Photo</option>
+          <option value="/images/hero-showroom.jpg">Showroom Photo</option>
+        </select>
+        <input type="text" x-model="form.chassisNo" placeholder="Chassis No (for duplicate check)" class="ein-input" />
+        <input type="text" x-model="form.city" placeholder="City (Dhaka)" class="ein-input" />
+        <input type="number" x-model="form.engineCc" placeholder="Engine CC" class="ein-input" />
+        <input type="number" x-model="form.mileageKm" placeholder="Mileage (km)" class="ein-input" />
+        <textarea x-model="form.description" rows="2" placeholder="Condition notes, auction grade, service history..." class="ein-input sm:col-span-2 lg:col-span-4"></textarea>
+        <div class="sm:col-span-2 lg:col-span-4">
+          <button type="submit" class="ein-btn ein-btn-primary">Submit Listing for Review</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- Existing Listings -->
+    <div class="space-y-3">
+      <template x-for="item in items" :key="item._id">
+        <div class="ein-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex items-center gap-4">
+            <img :src="item.imageUrl || '/images/car-sedan.jpg'" :alt="item.title" class="w-24 h-16 object-cover rounded-lg" />
+            <div>
+              <a :href="'/listing?id=' + item._id" class="font-semibold text-sm text-slate-900 hover:underline" x-text="item.title"></a>
+              <p class="text-xs text-slate-500 mt-0.5" x-text="window.msFmt.bdt(item.price) + ' · ' + item.city + ' · Chassis: ' + (item.chassisNo || '—')"></p>
+            </div>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="ein-badge capitalize" :class="item.status === 'approved' ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="item.status"></span>
+            <button type="button" @click="markSold(item._id)" x-show="item.status !== 'sold'" class="ein-btn ein-btn-secondary text-xs py-1">Mark Sold</button>
+          </div>
+        </div>
+      </template>
+    </div>
+  </section>
+
+  <script is:inline>
+    function myListings() {
+      return {
+        items: [],
+        msg: '',
+        err: '',
+        form: { title: '', make: '', model: '', year: 2023, price: 3800000, condition: 'reconditioned', imageUrl: '/images/car-sedan.jpg', chassisNo: '', city: 'Dhaka', engineCc: 1500, mileageKm: 15000, description: '' },
+        async load() {
+          try {
+            const d = await window.msApi.get('/api/listings?mine=true');
+            this.items = d.items || [];
+          } catch (e) { this.err = e.message; }
+        },
+        async create() {
+          this.msg = ''; this.err = '';
+          try {
+            const d = await window.msApi.post('/api/listings', this.form);
+            this.msg = d.duplicateFlagged
+              ? 'Listing submitted — chassis matched an existing listing and was flagged for human review.'
+              : 'Listing submitted to admin moderation queue.';
+            this.form.title = ''; this.form.chassisNo = ''; this.form.description = '';
+            this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async markSold(id) {
+          try {
+            await window.msApi.patch('/api/listings/' + id, { status: 'sold' });
+            this.load();
+          } catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

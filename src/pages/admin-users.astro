@@ -1,0 +1,69 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Admin User Management" description="Manage user roles and account status." robots="noindex,nofollow">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="adminUsers()" x-init="load()">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Admin Console — Users</h1>
+        <p class="text-sm text-slate-500">Manage roles (`buyer`, `seller`, `dealer`, `garage`, `provider`, `admin`) and account status.</p>
+      </div>
+      <nav class="flex flex-wrap gap-1.5 text-xs">
+        <a href="/admin-verify" class="ein-btn ein-btn-secondary py-1.5">Verification</a>
+        <a href="/admin-moderation" class="ein-btn ein-btn-secondary py-1.5">Moderation</a>
+        <a href="/admin-users" class="ein-btn ein-btn-primary py-1.5">Users</a>
+        <a href="/admin-operations" class="ein-btn ein-btn-secondary py-1.5">Operations</a>
+        <a href="/admin-audit" class="ein-btn ein-btn-secondary py-1.5">Audit Log</a>
+      </nav>
+    </div>
+
+    <div x-show="err" x-cloak class="ein-card p-6 text-sm text-red-700" x-text="err"></div>
+
+    <div x-show="!err" class="ein-card overflow-x-auto">
+      <table class="w-full text-left text-xs">
+        <thead class="border-b border-slate-200/80 text-slate-500">
+          <tr><th class="p-4">Name</th><th class="p-4">Email</th><th class="p-4">Role</th><th class="p-4">Verified</th><th class="p-4">Status</th></tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200/70">
+          <template x-for="u in items" :key="u._id">
+            <tr>
+              <td class="p-4 font-medium text-slate-900" x-text="u.name"></td>
+              <td class="p-4 text-slate-600" x-text="u.email"></td>
+              <td class="p-4">
+                <select :value="u.role" @change="updateUser(u._id, { role: $event.target.value })" class="ein-input py-1 text-xs w-32">
+                  <option value="buyer">buyer</option><option value="seller">seller</option><option value="dealer">dealer</option>
+                  <option value="garage">garage</option><option value="provider">provider</option><option value="admin">admin</option>
+                </select>
+              </td>
+              <td class="p-4"><span class="ein-badge" :class="u.verified ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="u.verified ? 'Yes' : 'No'"></span></td>
+              <td class="p-4">
+                <button type="button" @click="updateUser(u._id, { status: u.status === 'active' ? 'suspended' : 'active' })" class="ein-btn ein-btn-secondary text-xs py-1" x-text="u.status === 'active' ? 'Suspend' : 'Activate'"></button>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <script is:inline>
+    function adminUsers() {
+      return {
+        items: [],
+        err: '',
+        async load() {
+          try {
+            const d = await window.msApi.get('/api/admin/users');
+            this.items = d.items || [];
+          } catch (e) { this.err = e.message; }
+        },
+        async updateUser(id, patch) {
+          try {
+            await window.msApi.patch('/api/admin/users', { id, ...patch });
+            this.load();
+          } catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

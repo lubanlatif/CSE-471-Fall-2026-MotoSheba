@@ -1,0 +1,70 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Reservations" description="Track vehicle reservations and visible status timelines." active="marketplace" robots="noindex,nofollow">
+  <section class="max-w-5xl mx-auto px-4 sm:px-6 py-10" x-data="reservationsPage()" x-init="load()">
+    <h1 class="text-2xl font-semibold text-slate-900 mb-1">Reservations &amp; Timeline</h1>
+    <p class="text-sm text-slate-500 mb-6">Every status transition is recorded in the timeline and audit log.</p>
+
+    <div x-show="err" x-cloak class="ein-card p-6 text-sm text-red-700" x-text="err"></div>
+    <div x-show="!err && items.length === 0" x-cloak class="ein-card p-8 text-center text-sm text-slate-500">No reservations yet.</div>
+
+    <div class="space-y-5">
+      <template x-for="r in items" :key="r._id">
+        <div class="ein-card p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <a :href="'/listing?id=' + r.listingId" class="font-semibold text-base text-slate-900 hover:underline" x-text="r.listingTitle"></a>
+              <p class="text-xs text-slate-500 mt-0.5" x-text="window.msFmt.bdt(r.listingPrice) + ' · Buyer: ' + r.buyerName + ' · Preferred: ' + (r.preferredDate || 'Flexible')"></p>
+            </div>
+            <span class="ein-badge capitalize" :class="r.status === 'completed' || r.status === 'confirmed' ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="r.status.replace('_', ' ')"></span>
+          </div>
+
+          <!-- Status Timeline -->
+          <ol class="border-l border-slate-200 pl-4 space-y-2.5 text-xs">
+            <template x-for="(ev, idx) in (r.timeline || [])" :key="idx">
+              <li>
+                <span class="font-medium text-slate-900 capitalize" x-text="ev.status.replace('_', ' ')"></span>
+                <span class="text-slate-500" x-text="' — ' + ev.note + ' (' + ev.by + ', ' + window.msFmt.datetime(ev.at) + ')'"></span>
+              </li>
+            </template>
+          </ol>
+
+          <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-200/70">
+            <a
+              x-show="r.paymentStatus !== 'paid'"
+              :href="'/payments?purpose=reservation_deposit&amount=10000&targetId=' + r._id + '&title=' + encodeURIComponent('Reservation Deposit — ' + r.listingTitle)"
+              class="ein-btn ein-btn-primary text-xs py-1"
+            >Pay ৳10,000 Deposit (PayStation)</a>
+            <span x-show="r.paymentStatus === 'paid'" class="ein-badge ein-badge-ok">Deposit Paid</span>
+            <button type="button" @click="updateStatus(r._id, 'confirmed')" class="ein-btn ein-btn-secondary text-xs py-1">Confirm</button>
+            <button type="button" @click="updateStatus(r._id, 'inspection_scheduled')" class="ein-btn ein-btn-secondary text-xs py-1">Schedule Inspection</button>
+            <button type="button" @click="updateStatus(r._id, 'completed')" class="ein-btn ein-btn-secondary text-xs py-1">Mark Completed</button>
+            <button type="button" @click="updateStatus(r._id, 'cancelled')" class="ein-btn ein-btn-ghost text-xs py-1 text-red-700">Cancel</button>
+          </div>
+        </div>
+      </template>
+    </div>
+  </section>
+
+  <script is:inline>
+    function reservationsPage() {
+      return {
+        items: [],
+        err: '',
+        async load() {
+          try {
+            const d = await window.msApi.get('/api/reservations');
+            this.items = d.items || [];
+          } catch (e) { this.err = e.message; }
+        },
+        async updateStatus(id, status) {
+          try {
+            await window.msApi.patch('/api/reservations/' + id, { status });
+            this.load();
+          } catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

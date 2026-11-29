@@ -1,0 +1,281 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout
+  title="Vehicle Health Dashboard"
+  description="Predictive maintenance schedule, OCR odometer scanner, manufacturer specs, smart consumable recommender, and printable PDF service logbook."
+  active="health"
+>
+  <Fragment slot="head">
+    <style is:inline>
+      @media print {
+        header, footer, .no-print { display: none !important; }
+        body { background: #ffffff !important; }
+        .ein-card { box-shadow: none !important; border: 1px solid #cbd5e1 !important; break-inside: avoid; }
+      }
+    </style>
+  </Fragment>
+
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="healthDashboard()" x-init="load()">
+    <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Central Vehicle Health Dashboard</h1>
+        <p class="text-sm text-slate-500 mt-0.5">Predictive maintenance math calibrated for Dhaka traffic, OCR odometer scanning, and OEM-matched consumables.</p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2 no-print">
+        <select x-show="vehicles.length > 0" x-model="selectedId" @change="load(selectedId)" class="ein-input text-xs w-56">
+          <template x-for="v in vehicles" :key="v._id">
+            <option :value="v._id" x-text="v.year + ' ' + v.make + ' ' + v.model + ' (' + (v.registrationNumber || 'No Reg') + ')'"></option>
+          </template>
+        </select>
+        <button type="button" @click="window.print()" x-show="selected" class="ein-btn ein-btn-secondary text-xs">Download PDF Logbook</button>
+        <a href="/sos-dispatch" class="ein-btn ein-btn-primary text-xs">Emergency SOS</a>
+      </div>
+    </div>
+
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+
+    <div x-show="!loading && !selected && !err" x-cloak class="ein-card p-8 text-center text-sm text-slate-600">
+      No registered vehicles found. <a href="/vehicle-passport" class="underline text-slate-900 font-medium">Register a vehicle</a> or sign in as <code class="font-mono">buyer@motosheba.com</code>.
+    </div>
+
+    <div x-show="selected && health" x-cloak class="space-y-6">
+      <!-- Top Row: Health Score + Manufacturer Spec + OCR Odometer Scanner -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- Real-Time Health Score -->
+        <div class="ein-card p-6 lg:col-span-4 flex flex-col justify-between">
+          <div>
+            <span class="ein-badge mb-3" :class="health?.healthScore >= 80 ? 'ein-badge-ok' : (health?.healthScore >= 60 ? 'ein-badge-warn' : 'ein-badge-err')" x-text="health?.healthScore >= 80 ? 'Healthy Condition' : (health?.healthScore >= 60 ? 'Service Attention Soon' : 'Maintenance Overdue')"></span>
+            <p class="text-xs text-slate-500">Overall Vehicle Health Score</p>
+            <p class="text-5xl font-semibold text-slate-900 tabular-nums mt-1">
+              <span x-text="health?.healthScore"></span><span class="text-lg text-slate-400 font-normal"> / 100</span>
+            </p>
+          </div>
+          <div class="mt-5 pt-4 border-t border-slate-200/70 text-xs text-slate-600 space-y-1">
+            <p><strong class="text-slate-900" x-text="selected?.year + ' ' + selected?.make + ' ' + selected?.model"></strong></p>
+            <p x-text="'Odometer: ' + Number(health?.currentKm || 0).toLocaleString() + ' km · Daily avg: ' + (health?.dailyAvgKm || 35) + ' km/day'"></p>
+            <p x-text="'Traffic calibration: ' + (health?.dhakaTraffic ? 'Dhaka Severe (0.82× interval)' : 'Standard Highway (1.00×)')"></p>
+          </div>
+        </div>
+
+        <!-- Manufacturer Specs (Dynamic Digital Garage) -->
+        <div class="ein-card p-6 lg:col-span-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-slate-900">Manufacturer Specs</h2>
+            <span class="ein-badge">Digital Garage</span>
+          </div>
+          <dl class="space-y-2 text-xs">
+            <div class="flex justify-between"><dt class="text-slate-500">Recommended Oil</dt><dd class="font-medium text-slate-900 text-right" x-text="health?.spec?.oilGrade"></dd></div>
+            <div class="flex justify-between"><dt class="text-slate-500">Oil Capacity</dt><dd class="font-medium text-slate-900 tabular-nums" x-text="(health?.spec?.oilCapacityL || 4.2) + ' L'"></dd></div>
+            <div class="flex justify-between"><dt class="text-slate-500">Base Oil Interval</dt><dd class="font-medium text-slate-900 tabular-nums" x-text="Number(health?.spec?.intervalsKm?.engineOil || 0).toLocaleString() + ' km'"></dd></div>
+            <div class="flex justify-between"><dt class="text-slate-500">Brake Pad Interval</dt><dd class="font-medium text-slate-900 tabular-nums" x-text="Number(health?.spec?.intervalsKm?.brakePads || 0).toLocaleString() + ' km'"></dd></div>
+            <div class="flex justify-between"><dt class="text-slate-500">Battery Lifespan</dt><dd class="font-medium text-slate-900 tabular-nums" x-text="(health?.spec?.batteryMonths || 30) + ' months'"></dd></div>
+          </dl>
+        </div>
+
+        <!-- OCR Odometer Scanner -->
+        <div class="ein-card p-6 lg:col-span-4 space-y-3 no-print">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-slate-900">OCR Odometer Scanner</h2>
+            <span class="ein-badge">Cloud Vision Ready</span>
+          </div>
+          <p class="text-xs text-slate-500">Upload a dashboard photo to extract mileage automatically and recalculate service due dates.</p>
+          <input type="file" accept="image/*" @change="onFileSelect($event)" class="ein-input text-xs py-1.5" />
+          <input type="text" x-model="ocrHint" placeholder="Optional OCR test reading (e.g. 16450)" class="ein-input text-xs" />
+          <button type="button" :disabled="scanning" @click="runOcr()" class="ein-btn ein-btn-primary w-full text-xs">
+            <span x-text="scanning ? 'Scanning dashboard...' : 'Scan Odometer & Update'"></span>
+          </button>
+          <p x-show="ocrResult" x-cloak class="text-[11px] text-slate-600" x-text="ocrResult"></p>
+        </div>
+      </div>
+
+      <!-- Predictive Maintenance Task Queue + Google Calendar Sync -->
+      <div class="ein-card p-6">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Predictive Maintenance Queue</h2>
+            <p class="text-[11px] font-mono text-slate-500 mt-0.5" x-text="health?.formula"></p>
+          </div>
+          <button type="button" @click="showBaseline = !showBaseline" class="ein-btn ein-btn-secondary text-xs no-print">
+            <span x-text="showBaseline ? 'Hide Baseline Editor' : 'Edit Maintenance Baseline'"></span>
+          </button>
+        </div>
+
+        <!-- Baseline Editor -->
+        <form x-show="showBaseline" x-cloak @submit.prevent="saveBaseline()" class="p-4 mb-5 rounded-xl bg-slate-50 border border-slate-200/80 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 no-print">
+          <div><label class="block text-[11px] text-slate-500 mb-1">Current Odometer (km)</label><input type="number" x-model.number="baseForm.currentKm" class="ein-input text-xs tabular-nums" /></div>
+          <div><label class="block text-[11px] text-slate-500 mb-1">Daily Avg Driving (km)</label><input type="number" x-model.number="baseForm.dailyAvgKm" class="ein-input text-xs tabular-nums" /></div>
+          <div><label class="block text-[11px] text-slate-500 mb-1">Last Oil Change (km)</label><input type="number" x-model.number="baseForm.lastOilChangeKm" class="ein-input text-xs tabular-nums" /></div>
+          <div><label class="block text-[11px] text-slate-500 mb-1">Last Air Filter (km)</label><input type="number" x-model.number="baseForm.lastAirFilterKm" class="ein-input text-xs tabular-nums" /></div>
+          <div><label class="block text-[11px] text-slate-500 mb-1">Last Brake Pads (km)</label><input type="number" x-model.number="baseForm.lastBrakePadsKm" class="ein-input text-xs tabular-nums" /></div>
+          <div><label class="block text-[11px] text-slate-500 mb-1">Last Brake Fluid (km)</label><input type="number" x-model.number="baseForm.lastBrakeFluidKm" class="ein-input text-xs tabular-nums" /></div>
+          <div><label class="block text-[11px] text-slate-500 mb-1">Battery Age (months)</label><input type="number" x-model.number="baseForm.batteryAgeMonths" class="ein-input text-xs tabular-nums" /></div>
+          <div class="flex flex-col justify-between">
+            <label class="flex items-center gap-2 text-xs text-slate-700 mt-1 cursor-pointer">
+              <input type="checkbox" x-model="baseForm.dhakaTraffic" /> Dhaka Severe Traffic (0.82×)
+            </label>
+            <button type="submit" class="ein-btn ein-btn-primary text-xs py-1.5 mt-2">Recalculate Schedule</button>
+          </div>
+        </form>
+
+        <div class="divide-y divide-slate-200/70">
+          <template x-for="t in (health?.tasks || [])" :key="t.key">
+            <div class="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div class="flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-semibold text-slate-900 text-sm" x-text="t.label"></span>
+                  <span class="ein-badge capitalize" :class="t.status === 'good' ? 'ein-badge-ok' : (t.status === 'overdue' ? 'ein-badge-err' : 'ein-badge-warn')" x-text="t.status.replace('_', ' ')"></span>
+                </div>
+                <p class="text-slate-500 mt-0.5" x-text="'Due at ' + Number(t.dueAtKm).toLocaleString() + ' km · Est. ' + t.dueDate + ' (' + (t.remainingKm >= 0 ? t.remainingKm.toLocaleString() + ' km left' : Math.abs(t.remainingKm).toLocaleString() + ' km overdue') + ')'"></p>
+                <div class="w-full max-w-xs h-1.5 bg-slate-200 rounded-full overflow-hidden mt-2">
+                  <div class="h-full rounded-full" :class="t.status === 'overdue' ? 'bg-red-600' : (t.status === 'due_soon' ? 'bg-amber-500' : 'bg-slate-800')" :style="'width:' + t.wearPct + '%'"></div>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 no-print">
+                <a :href="googleCalUrl(t)" target="_blank" rel="noopener" class="ein-btn ein-btn-secondary text-xs py-1">Add to Google Calendar</a>
+                <a :href="'/booking?service=' + encodeURIComponent(t.label) + '&vehicle=' + encodeURIComponent(selected.year + ' ' + selected.make + ' ' + selected.model)" class="ein-btn ein-btn-primary text-xs py-1">Book Service</a>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- Smart Product Recommender -->
+      <div class="ein-card p-6 no-print">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Smart Consumable Recommender</h2>
+            <p class="text-xs text-slate-500 mt-0.5">OEM-compatible oils, filters, and brake parts matched to your saved vehicle spec.</p>
+          </div>
+          <a href="/used-parts" class="ein-btn ein-btn-secondary text-xs">Used Parts Bidding</a>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <template x-for="p in (health?.recommendations || [])" :key="p.id">
+            <div class="p-4 rounded-xl bg-slate-50/90 border border-slate-200/80 flex flex-col justify-between space-y-3">
+              <div>
+                <span class="ein-badge mb-2" :class="p.urgent ? 'ein-badge-warn' : ''" x-text="p.priority"></span>
+                <h3 class="font-semibold text-sm text-slate-900" x-text="p.name"></h3>
+                <p class="text-xs text-slate-500 mt-1" x-text="p.fitReason"></p>
+              </div>
+              <div class="flex items-center justify-between pt-2 border-t border-slate-200/70">
+                <span class="font-semibold text-sm tabular-nums text-slate-900" x-text="window.msFmt.bdt(p.price)"></span>
+                <a :href="'/payments?purpose=garage_booking&amount=' + p.price + '&title=' + encodeURIComponent(p.name)" class="ein-btn ein-btn-primary text-xs py-1">Order (PayStation)</a>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- Printable Digital Service Logbook (Resale Certificate) -->
+      <div class="ein-card p-6">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Digital Service Logbook</h2>
+            <p class="text-xs text-slate-500">Permanent maintenance record for resale transparency. Use "Download PDF Logbook" to save as PDF.</p>
+          </div>
+          <span class="ein-badge ein-badge-ok" x-text="logbook.length + ' Record(s)'"></span>
+        </div>
+        <div x-show="logbook.length === 0" class="text-xs text-slate-500">No service entries logged for this vehicle yet.</div>
+        <table x-show="logbook.length > 0" class="w-full text-left text-xs">
+          <thead class="border-b border-slate-200/80 text-slate-500">
+            <tr><th class="py-2.5 pr-4">Date</th><th class="py-2.5 pr-4">Work Completed</th><th class="py-2.5 pr-4">Workshop</th><th class="py-2.5 pr-4">Provenance</th><th class="py-2.5">Cost</th></tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200/70">
+            <template x-for="r in logbook" :key="r._id">
+              <tr>
+                <td class="py-2.5 pr-4 text-slate-500 whitespace-nowrap" x-text="window.msFmt.date(r.serviceDate)"></td>
+                <td class="py-2.5 pr-4 font-medium text-slate-900" x-text="r.workCompleted"></td>
+                <td class="py-2.5 pr-4 text-slate-600" x-text="r.garageName"></td>
+                <td class="py-2.5 pr-4"><span class="ein-badge" :class="r.provenanceStatus === 'verified' ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="r.provenanceStatus === 'verified' ? 'Verified' : 'Owner-reported'"></span></td>
+                <td class="py-2.5 font-medium tabular-nums" x-text="window.msFmt.bdt(r.invoiceTotal)"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    function healthDashboard() {
+      return {
+        loading: true,
+        vehicles: [],
+        selected: null,
+        selectedId: '',
+        health: null,
+        logbook: [],
+        showBaseline: false,
+        baseForm: { currentKm: 0, dailyAvgKm: 35, dhakaTraffic: true, lastOilChangeKm: 0, lastAirFilterKm: 0, lastBrakePadsKm: 0, lastBrakeFluidKm: 0, batteryAgeMonths: 18 },
+        ocrFileBase64: '',
+        ocrFileName: '',
+        ocrHint: '',
+        ocrResult: '',
+        scanning: false,
+        msg: '',
+        err: '',
+        async load(vehicleId) {
+          this.loading = true; this.err = '';
+          try {
+            const qs = vehicleId ? '?vehicleId=' + encodeURIComponent(vehicleId) : '';
+            const d = await window.msApi.get('/api/health/dashboard' + qs);
+            this.vehicles = d.vehicles || [];
+            this.selected = d.selected || null;
+            this.selectedId = this.selected?._id || '';
+            this.health = d.health || null;
+            this.logbook = d.logbook || [];
+            if (this.health) {
+              this.baseForm = {
+                currentKm: this.health.currentKm,
+                dailyAvgKm: this.health.dailyAvgKm,
+                dhakaTraffic: this.health.dhakaTraffic,
+                ...this.health.baseline,
+              };
+            }
+          } catch (e) { this.err = e.message; }
+          this.loading = false;
+        },
+        async saveBaseline() {
+          this.msg = ''; this.err = '';
+          try {
+            const d = await window.msApi.post('/api/health/dashboard', { vehicleId: this.selectedId, ...this.baseForm });
+            this.health = d.health;
+            this.msg = 'Maintenance baseline saved and predictive schedule recalculated.';
+            this.showBaseline = false;
+          } catch (e) { this.err = e.message; }
+        },
+        onFileSelect(ev) {
+          const file = ev.target.files?.[0];
+          if (!file) return;
+          this.ocrFileName = file.name;
+          const reader = new FileReader();
+          reader.onload = () => { this.ocrFileBase64 = String(reader.result || ''); };
+          reader.readAsDataURL(file);
+        },
+        async runOcr() {
+          this.scanning = true; this.err = ''; this.ocrResult = '';
+          try {
+            const d = await window.msApi.post('/api/health/ocr-odometer', {
+              vehicleId: this.selectedId,
+              imageBase64: this.ocrFileBase64,
+              fileName: this.ocrFileName,
+              ocrTextHint: this.ocrHint,
+            });
+            this.health = d.health;
+            this.baseForm.currentKm = d.detectedKm;
+            this.ocrResult = `Extracted ${Number(d.detectedKm).toLocaleString()} km (${d.provider}). ${d.disclaimer}`;
+            this.msg = `Odometer updated to ${Number(d.detectedKm).toLocaleString()} km.`;
+          } catch (e) { this.err = e.message; }
+          this.scanning = false;
+        },
+        googleCalUrl(task) {
+          const dt = String(task.dueDate || '').replace(/-/g, '');
+          const text = encodeURIComponent(`MotoSheba: ${task.label} (${this.selected?.year} ${this.selected?.make} ${this.selected?.model})`);
+          const details = encodeURIComponent(`Predictive due mileage: ${task.dueAtKm} km. Book certified doorstep or garage service at https://www.motosheba.com/booking`);
+          return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${text}&dates=${dt}/${dt}&details=${details}`;
+        },
+      };
+    }
+  </script>
+</AppLayout>

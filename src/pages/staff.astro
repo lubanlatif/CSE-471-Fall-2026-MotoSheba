@@ -1,0 +1,32 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Dealer Staff" description="Manage showroom staff roles and permissions." active="marketplace" robots="noindex,nofollow">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Showroom Staff</h1>
+        <p class="text-sm text-slate-500">Role assignments for dealer inventory and lead handling.</p>
+      </div>
+      <nav class="flex flex-wrap gap-1.5 text-xs">
+        <a href="/storefront" class="ein-btn ein-btn-secondary py-1.5">Overview</a>
+        <a href="/inventory" class="ein-btn ein-btn-secondary py-1.5">Inventory</a>
+        <a href="/leads" class="ein-btn ein-btn-secondary py-1.5">Leads</a>
+        <a href="/staff" class="ein-btn ein-btn-primary py-1.5">Staff</a>
+      </nav>
+    </div>
+
+    <div class="ein-card p-6">
+      <div class="divide-y divide-slate-200/70 text-sm">
+        <div class="py-3 flex items-center justify-between">
+          <div><p class="font-medium text-slate-900">Showroom Manager</p><p class="text-xs text-slate-500">Full inventory, pricing, and reservation approvals</p></div>
+          <span class="ein-badge ein-badge-ok">Active</span>
+        </div>
+        <div class="py-3 flex items-center justify-between">
+          <div><p class="font-medium text-slate-900">Sales Advisor</p><p class="text-xs text-slate-500">Responds to buyer inquiries and schedules inspections</p></div>
+          <span class="ein-badge">Assigned</span>
+        </div>
+      </div>
+    </div>
+  </section>
+</AppLayout>

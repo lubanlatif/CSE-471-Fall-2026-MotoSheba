@@ -1,0 +1,109 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="AI Trust & Document Review" description="Phase 3 AI-assisted field extraction and cross-document checks — prompts for human review only." active="ai">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="aiReview()" x-init="load()">
+    <div class="mb-6">
+      <div class="flex flex-wrap items-center gap-2 mb-1">
+        <h1 class="text-2xl font-semibold text-slate-900">AI Trust &amp; Document Review</h1>
+        <span class="ein-badge ein-badge-warn">Flags Are Prompts for Human Review Only</span>
+      </div>
+      <p class="text-sm text-slate-500">Extract fields from uploaded documents and run cross-document mismatch checks. No output represents a credit score, approval, or verified ownership proof.</p>
+    </div>
+
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+      <!-- Extract Fields -->
+      <form @submit.prevent="runExtract()" class="ein-card p-6 space-y-4">
+        <h2 class="text-base font-semibold text-slate-900">1. Document Field Extraction</h2>
+        <p class="text-xs text-slate-500">Paste OCR/document text to extract applicant name, chassis number, NID, and amount.</p>
+        <textarea x-model="extractText" rows="5" class="ein-input font-mono text-xs" placeholder="Name: Farhan Ahmed&#10;Chassis No: AZSH20-1048291&#10;NID: 1992847561023&#10;Amount: 6850000"></textarea>
+        <button type="submit" class="ein-btn ein-btn-primary text-xs">Run Extraction</button>
+      </form>
+
+      <!-- Cross-Document Check -->
+      <form @submit.prevent="runCheck()" class="ein-card p-6 space-y-3">
+        <h2 class="text-base font-semibold text-slate-900">2. Cross-Document Mismatch Check</h2>
+        <p class="text-xs text-slate-500">Compare declared application values against extracted document values to raise review flags.</p>
+        <div class="grid grid-cols-2 gap-3">
+          <input type="text" x-model="check.applicationName" placeholder="Application Name" class="ein-input text-xs" />
+          <input type="text" x-model="check.documentName" placeholder="Document Name" class="ein-input text-xs" />
+          <input type="text" x-model="check.applicationChassis" placeholder="Application Chassis" class="ein-input text-xs" />
+          <input type="text" x-model="check.documentChassis" placeholder="Document Chassis" class="ein-input text-xs" />
+          <input type="number" x-model.number="check.applicationAmount" placeholder="Application Amount (৳)" class="ein-input text-xs" />
+          <input type="number" x-model.number="check.documentAmount" placeholder="Document Amount (৳)" class="ein-input text-xs" />
+        </div>
+        <button type="submit" class="ein-btn ein-btn-primary text-xs">Run Cross-Check</button>
+      </form>
+    </div>
+
+    <!-- Evidence-Linked Review Queue -->
+    <div class="space-y-3">
+      <h2 class="text-base font-semibold text-slate-900">Evidence-Linked Review Queue</h2>
+      <div x-show="flags.length === 0" x-cloak class="ein-card p-8 text-center text-sm text-slate-500">
+        Sign in and run an extraction or cross-check above to populate the human review queue.
+      </div>
+      <template x-for="f in flags" :key="f._id">
+        <div class="ein-card p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="ein-badge capitalize" x-text="f.targetType"></span>
+              <span class="ein-badge ein-badge-warn">For human review</span>
+              <span class="text-xs text-slate-500" x-text="window.msFmt.datetime(f.createdAt)"></span>
+            </div>
+            <span class="ein-badge capitalize" :class="f.reviewStatus === 'confirmed' ? 'ein-badge-ok' : (f.reviewStatus === 'dismissed' ? '' : 'ein-badge-warn')" x-text="f.reviewStatus"></span>
+          </div>
+
+          <div class="text-xs font-mono bg-slate-50 border border-slate-200/70 rounded-lg p-3 text-slate-700" x-text="'Extracted: ' + JSON.stringify(f.extracted)"></div>
+
+          <ul class="space-y-1.5 text-xs" x-show="(f.flags || []).length > 0">
+            <template x-for="fl in (f.flags || [])" :key="fl.code">
+              <li class="p-2.5 rounded-lg bg-amber-50/70 border border-amber-200/80 text-amber-900">
+                <strong x-text="fl.code + ' (' + fl.label + '): '"></strong>
+                <span x-text="fl.message"></span>
+              </li>
+            </template>
+          </ul>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
+            <span class="text-[11px] text-slate-500" x-text="f.disclaimer || 'For human review only.'"></span>
+            <div class="flex gap-2" x-show="$store.auth.user?.role === 'admin'">
+              <button type="button" @click="review(f._id, 'confirmed')" class="ein-btn ein-btn-primary text-xs py-1">Confirm Flag</button>
+              <button type="button" @click="review(f._id, 'dismissed')" class="ein-btn ein-btn-secondary text-xs py-1">Dismiss (False Positive)</button>
+            </div>
+          </div>
+        </div>
+      </template>
+    </div>
+  </section>
+
+  <script is:inline>
+    function aiReview() {
+      return {
+        extractText: 'Name: Farhan Ahmed\nChassis No: AZSH20-1048291\nNID: 1992847561023\nAmount: 6850000',
+        check: { applicationName: 'Farhan Ahmed', documentName: 'F. Ahmed', applicationChassis: 'AZSH20-1048291', documentChassis: 'AZSH20-1048291', applicationAmount: 6850000, documentAmount: 6920000 },
+        flags: [],
+        err: '',
+        async load() {
+          try { const d = await window.msApi.get('/api/ai/flags/all'); this.flags = d.items || []; } catch {}
+        },
+        async runExtract() {
+          this.err = '';
+          try { await window.msApi.post('/api/ai/extract', { documentText: this.extractText }); this.load(); }
+          catch (e) { this.err = e.message; }
+        },
+        async runCheck() {
+          this.err = '';
+          try { await window.msApi.post('/api/ai/check', this.check); this.load(); }
+          catch (e) { this.err = e.message; }
+        },
+        async review(id, reviewStatus) {
+          this.err = '';
+          try { await window.msApi.patch('/api/ai/flags/' + id, { reviewStatus }); this.load(); }
+          catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

@@ -1,0 +1,90 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Book Garage Service" description="Schedule a vehicle inspection or maintenance slot at a certified MotoSheba garage." active="garages" robots="noindex,nofollow">
+  <section class="max-w-3xl mx-auto px-4 sm:px-6 py-10" x-data="bookingPage()" x-init="load()">
+    <h1 class="text-2xl font-semibold text-slate-900 mb-1">Book Garage Appointment</h1>
+    <p class="text-sm text-slate-500 mb-6">Reserve a pre-purchase inspection or service slot. Link a registered vehicle to receive automatic Verified Passport records upon completion.</p>
+
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+
+    <form @submit.prevent="submit()" class="ein-card p-6 space-y-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Certified Garage</label>
+          <select x-model="form.garageId" required class="ein-input">
+            <template x-for="g in garages" :key="g._id">
+              <option :value="g._id" x-text="g.name + ' (' + g.city + ')'"></option>
+            </template>
+          </select>
+        </div>
+        <div x-show="myVehicles.length > 0" x-cloak>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Link Passport Vehicle (Optional)</label>
+          <select x-model="form.vehicleId" @change="onPickVehicle()" class="ein-input">
+            <option value="">Manual entry (unlinked)</option>
+            <template x-for="v in myVehicles" :key="v._id">
+              <option :value="v._id" x-text="v.year + ' ' + v.make + ' ' + v.model + ' (' + (v.registrationNumber || 'No Reg') + ')'"></option>
+            </template>
+          </select>
+        </div>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Service Package</label>
+          <input type="text" x-model="form.serviceName" required class="ein-input" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Preferred Slot</label>
+          <input type="datetime-local" x-model="form.slot" required class="ein-input" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Vehicle (Make / Model / Year)</label>
+          <input type="text" x-model="form.vehicleInfo" required placeholder="e.g. 2023 Toyota Crown" class="ein-input" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Owner Phone (for Driver-Proof SMS)</label>
+          <input type="text" x-model="form.phone" placeholder="+880 17XX-XXXXXX" class="ein-input" />
+        </div>
+      </div>
+      <textarea x-model="form.notes" rows="2" placeholder="Specific inspection notes or symptoms..." class="ein-input"></textarea>
+      <button type="submit" class="ein-btn ein-btn-primary w-full py-2.5">Confirm Booking</button>
+    </form>
+  </section>
+
+  <script is:inline>
+    function bookingPage() {
+      return {
+        garages: [],
+        myVehicles: [],
+        form: { garageId: '', vehicleId: '', serviceName: 'Pre-Purchase 80-Point Inspection', price: 3500, slot: '', vehicleInfo: '', phone: '', notes: '' },
+        msg: '',
+        err: '',
+        async load() {
+          const qs = new URLSearchParams(window.location.search);
+          if (qs.get('service')) this.form.serviceName = qs.get('service');
+          if (qs.get('price')) this.form.price = Number(qs.get('price'));
+          if (qs.get('vehicle')) this.form.vehicleInfo = qs.get('vehicle');
+          const d = await window.msApi.get('/api/garages');
+          this.garages = d.items || [];
+          this.form.garageId = qs.get('garageId') || this.garages[0]?._id || '';
+          try {
+            const v = await window.msApi.get('/api/vehicles');
+            this.myVehicles = v.items || [];
+          } catch {}
+        },
+        onPickVehicle() {
+          const found = this.myVehicles.find((v) => v._id === this.form.vehicleId);
+          if (found) this.form.vehicleInfo = `${found.year} ${found.make} ${found.model}${found.registrationNumber ? ' (' + found.registrationNumber + ')' : ''}`;
+        },
+        async submit() {
+          this.msg = ''; this.err = '';
+          try {
+            await window.msApi.post('/api/bookings', this.form);
+            this.msg = 'Appointment scheduled! Track quotation approvals and status in Garage Dashboard.';
+          } catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

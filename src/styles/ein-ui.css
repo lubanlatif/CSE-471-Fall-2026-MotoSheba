@@ -1,0 +1,152 @@
+/* ==========================================================================
+ * Ein UI (ui.eindev.ir) — Minimalist Frosted Glass Design System for MotoSheba
+ * Clean, understated, zero-clutter translucent surfaces on neutral slate.
+ * ========================================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+:root {
+  --ein-bg: #f8fafc;
+  --ein-fg: #0f172a;
+  --ein-muted: #64748b;
+  --ein-border: rgba(15, 23, 42, 0.08);
+  --ein-border-strong: rgba(15, 23, 42, 0.14);
+  --ein-glass-bg: rgba(255, 255, 255, 0.78);
+  --ein-glass-bg-solid: rgba(255, 255, 255, 0.92);
+  --ein-glass-shadow: 0 1px 2px rgba(15, 23, 42, 0.03), 0 8px 24px -4px rgba(15, 23, 42, 0.05);
+  --ein-glass-inset: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+html, body {
+  overflow-x: clip;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background-color: var(--ein-bg);
+  background-image: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  background-attachment: fixed;
+  color: var(--ein-fg);
+  -webkit-font-smoothing: antialiased;
+}
+
+[x-cloak] { display: none !important; }
+
+/* Ein UI Glass Card */
+.ein-card {
+  background: var(--ein-glass-bg);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid var(--ein-border);
+  box-shadow: var(--ein-glass-inset), var(--ein-glass-shadow);
+  border-radius: 1rem;
+}
+
+.ein-card-hover {
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+.ein-card-hover:hover {
+  border-color: var(--ein-border-strong);
+  box-shadow: var(--ein-glass-inset), 0 12px 32px -6px rgba(15, 23, 42, 0.09);
+  transform: translateY(-2px);
+}
+
+/* Ein UI Glass Header */
+.ein-nav {
+  background: rgba(248, 250, 252, 0.82);
+  backdrop-filter: blur(18px) saturate(150%);
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  border-bottom: 1px solid var(--ein-border);
+}
+
+/* Ein UI Inputs */
+.ein-input {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid var(--ein-border-strong);
+  border-radius: 0.625rem;
+  padding: 0.55rem 0.85rem;
+  font-size: 0.875rem;
+  color: var(--ein-fg);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.ein-input:focus {
+  outline: none;
+  border-color: #0f172a;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.08);
+}
+
+/* Ein UI Buttons */
+.ein-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  border-radius: 0.625rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  padding: 0.55rem 1.05rem;
+  transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+  cursor: pointer;
+}
+.ein-btn-primary {
+  background: #0f172a;
+  color: #ffffff;
+  border: 1px solid #0f172a;
+}
+.ein-btn-primary:hover {
+  background: #1e293b;
+}
+.ein-btn-secondary {
+  background: rgba(255, 255, 255, 0.85);
+  color: #0f172a;
+  border: 1px solid var(--ein-border-strong);
+}
+.ein-btn-secondary:hover {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.28);
+}
+.ein-btn-ghost {
+  background: transparent;
+  color: #334155;
+  border: 1px solid transparent;
+}
+.ein-btn-ghost:hover {
+  background: rgba(15, 23, 42, 0.05);
+  color: #0f172a;
+}
+
+/* Ein UI Badges */
+.ein-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 9999px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  border: 1px solid var(--ein-border);
+  background: rgba(255, 255, 255, 0.85);
+  color: #334155;
+}
+.ein-badge-sim {
+  background: #fefce8;
+  border-color: #fde68a;
+  color: #854d0e;
+}
+.ein-badge-ok {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #166534;
+}
+.ein-badge-warn {
+  background: #fff7ed;
+  border-color: #fed7aa;
+  color: #9a3412;
+}
+.ein-badge-err {
+  background: #fef2f2;
+  border-color: #fecaca;
+  color: #991b1b;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

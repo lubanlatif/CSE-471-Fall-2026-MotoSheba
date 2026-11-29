@@ -1,0 +1,111 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Profile & Verification" description="Manage your MotoSheba profile and seller/dealer/garage verification status." robots="noindex,nofollow">
+  <section class="max-w-3xl mx-auto px-4 sm:px-6 py-10" x-data="profilePage()" x-init="load()">
+    <div class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Profile &amp; Verification</h1>
+        <p class="text-sm text-slate-500">Keep your contact details and verification credentials up to date.</p>
+      </div>
+      <template x-if="profile">
+        <span
+          class="ein-badge capitalize"
+          :class="profile.verificationStatus === 'verified' ? 'ein-badge-ok' : (profile.verificationStatus === 'rejected' ? 'ein-badge-err' : 'ein-badge-warn')"
+          x-text="'Verification: ' + (profile.verificationStatus || 'pending')"
+        ></span>
+      </template>
+    </div>
+
+    <div x-show="unauth" x-cloak class="ein-card p-6 text-center">
+      <p class="text-sm text-slate-600 mb-3">Please sign in to view your profile.</p>
+      <a href="/login" class="ein-btn ein-btn-primary">Sign in</a>
+    </div>
+
+    <div x-show="!unauth && loaded" x-cloak class="ein-card p-6 space-y-5">
+      <div x-show="msg" x-cloak class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+      <div x-show="err" x-cloak class="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Full Name</label>
+          <input type="text" x-model="form.name" class="ein-input" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Phone</label>
+          <input type="text" x-model="form.phone" class="ein-input" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Business / Showroom Name</label>
+          <input type="text" x-model="form.businessName" class="ein-input" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Trade License / NID</label>
+          <input type="text" x-model="form.licenseNo" class="ein-input" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">City</label>
+          <input type="text" x-model="form.city" class="ein-input" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Role</label>
+          <input type="text" :value="user?.role" disabled class="ein-input opacity-60 capitalize" />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-xs font-medium text-slate-700 mb-1.5">Bio / Notes</label>
+        <textarea x-model="form.bio" rows="3" class="ein-input"></textarea>
+      </div>
+
+      <div class="flex flex-wrap gap-3 pt-2">
+        <button type="button" @click="save(false)" class="ein-btn ein-btn-primary">Save Changes</button>
+        <button type="button" @click="save(true)" class="ein-btn ein-btn-secondary">Submit for Verification</button>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    function profilePage() {
+      return {
+        user: null,
+        profile: null,
+        form: { name: '', phone: '', businessName: '', licenseNo: '', city: 'Dhaka', bio: '' },
+        loaded: false,
+        unauth: false,
+        msg: '',
+        err: '',
+        async load() {
+          try {
+            const d = await window.msApi.get('/api/auth/me');
+            this.user = d.user;
+            this.profile = d.profile || {};
+            this.form = {
+              name: d.user.name || '',
+              phone: d.user.phone || '',
+              businessName: d.profile?.businessName || '',
+              licenseNo: d.profile?.licenseNo || '',
+              city: d.profile?.city || 'Dhaka',
+              bio: d.profile?.bio || '',
+            };
+          } catch {
+            this.unauth = true;
+          } finally {
+            this.loaded = true;
+          }
+        },
+        async save(requestVerification) {
+          this.msg = '';
+          this.err = '';
+          try {
+            const d = await window.msApi.patch('/api/auth/me', { ...this.form, requestVerification });
+            this.profile = d.profile;
+            this.msg = requestVerification ? 'Profile submitted to admin verification queue.' : 'Profile updated.';
+          } catch (e) {
+            this.err = e.message;
+          }
+        },
+      };
+    }
+  </script>
+</AppLayout>

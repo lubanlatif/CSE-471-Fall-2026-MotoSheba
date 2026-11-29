@@ -1,0 +1,53 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="My Applications" description="Track your finance, insurance, and claim applications." active="financing" robots="noindex,nofollow">
+  <section class="max-w-5xl mx-auto px-4 sm:px-6 py-10" x-data="{ items: [], err: '', async load(){ try { const d = await window.msApi.get('/api/applications'); this.items = d.items || []; } catch(e){ this.err = e.message; } } }" x-init="load()">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">My Applications</h1>
+        <p class="text-sm text-slate-500">Live status history for finance, insurance, and claim submissions.</p>
+      </div>
+      <a href="/finance-apply" class="ein-btn ein-btn-primary text-xs">New Application</a>
+    </div>
+
+    <div x-show="err" x-cloak class="ein-card p-6 text-sm text-red-700" x-text="err"></div>
+    <div x-show="!err && items.length === 0" x-cloak class="ein-card p-8 text-center text-sm text-slate-500">No applications submitted yet.</div>
+
+    <div class="space-y-4">
+      <template x-for="app in items" :key="app._id">
+        <div class="ein-card p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="ein-badge capitalize" x-text="app.type"></span>
+                <span class="ein-badge ein-badge-sim">Simulated</span>
+                <span class="text-xs font-mono text-slate-500" x-text="app.externalRef"></span>
+              </div>
+              <h2 class="text-base font-semibold text-slate-900 mt-1.5" x-text="(app.vehicleTitle || 'Application') + ' — ' + app.providerName"></h2>
+              <p class="text-xs text-slate-500" x-text="'Amount: ' + window.msFmt.bdt(app.requestedAmount) + ' · Submitted ' + window.msFmt.date(app.createdAt)"></p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span x-show="app.paymentStatus === 'paid'" class="ein-badge ein-badge-ok">Paid</span>
+              <a
+                x-show="app.paymentStatus !== 'paid' && app.type === 'insurance' && app.requestedAmount > 0"
+                :href="'/payments?purpose=insurance_premium&amount=' + app.requestedAmount + '&targetId=' + app._id + '&title=' + encodeURIComponent('Insurance Premium — ' + app.providerName)"
+                class="ein-btn ein-btn-primary text-xs py-1"
+              >Pay Premium (PayStation)</a>
+              <span class="ein-badge capitalize" :class="app.status === 'conditionally_approved' || app.status === 'active' ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="app.status.replace('_', ' ')"></span>
+            </div>
+          </div>
+
+          <ol class="border-l border-slate-200 pl-4 space-y-1.5 text-xs">
+            <template x-for="(h, i) in (app.statusHistory || [])" :key="i">
+              <li>
+                <span class="font-medium text-slate-900 capitalize" x-text="h.status.replace('_', ' ')"></span>
+                <span class="text-slate-500" x-text="' — ' + h.note + ' (' + h.by + ', ' + window.msFmt.datetime(h.at) + ')'"></span>
+              </li>
+            </template>
+          </ol>
+        </div>
+      </template>
+    </div>
+  </section>
+</AppLayout>

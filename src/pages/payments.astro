@@ -1,0 +1,125 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Payments — PayStation Sandbox" description="Initiate and track MotoSheba payments through PayStation Bangladesh Sandbox." robots="noindex,nofollow">
+  <section class="max-w-5xl mx-auto px-4 sm:px-6 py-10" x-data="paymentsPage()" x-init="load()">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <h1 class="text-2xl font-semibold text-slate-900">Payments</h1>
+          <span class="ein-badge ein-badge-sim" x-text="mode === 'paystation_sandbox_api' ? 'PayStation Sandbox API' : 'PayStation Sandbox (Local Simulator)'"></span>
+        </div>
+        <p class="text-sm text-slate-500">Process reservation deposits, garage inspection fees, and insurance premiums via PayStation.</p>
+      </div>
+    </div>
+
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+
+    <!-- Quick PayStation Checkout Card -->
+    <form @submit.prevent="pay()" class="ein-card p-6 mb-8 space-y-4">
+      <h2 class="text-base font-semibold text-slate-900">Initiate PayStation Sandbox Payment</h2>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Purpose</label>
+          <select x-model="form.purpose" class="ein-input">
+            <option value="reservation_deposit">Vehicle Reservation Deposit</option>
+            <option value="garage_booking">Garage Inspection / Service</option>
+            <option value="insurance_premium">Motor Insurance Premium</option>
+            <option value="finance_fee">Loan Processing Fee</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Description</label>
+          <input type="text" x-model="form.title" required class="ein-input" placeholder="e.g. Booking Deposit" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Amount (BDT ৳)</label>
+          <input type="number" min="10" x-model.number="form.amount" required class="ein-input tabular-nums" />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1.5">Phone</label>
+          <input type="text" x-model="form.phone" required class="ein-input" placeholder="017XXXXXXXX" />
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <p class="text-xs text-slate-500">Redirects to PayStation Hosted Checkout (bKash, Nagad, Rocket, Visa, Mastercard).</p>
+        <button type="submit" :disabled="submitting" class="ein-btn ein-btn-primary">
+          <span x-text="submitting ? 'Creating session...' : 'Pay with PayStation'"></span>
+        </button>
+      </div>
+    </form>
+
+    <!-- Payment History -->
+    <div class="ein-card overflow-x-auto">
+      <div class="px-5 py-4 border-b border-slate-200/80 flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-slate-900">Transaction History</h2>
+        <span class="text-xs text-slate-500" x-text="items.length + ' record(s)'"></span>
+      </div>
+      <div x-show="items.length === 0" x-cloak class="p-8 text-center text-xs text-slate-500">No payments yet.</div>
+      <table x-show="items.length > 0" x-cloak class="w-full text-left text-xs">
+        <thead class="border-b border-slate-200/70 text-slate-500">
+          <tr>
+            <th class="p-4">Invoice</th>
+            <th class="p-4">Description</th>
+            <th class="p-4">Amount</th>
+            <th class="p-4">Method / Trx ID</th>
+            <th class="p-4">Status</th>
+            <th class="p-4">Date</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200/70">
+          <template x-for="p in items" :key="p._id">
+            <tr>
+              <td class="p-4 font-mono text-slate-900" x-text="p.invoiceNumber"></td>
+              <td class="p-4">
+                <p class="font-medium text-slate-900" x-text="p.title"></p>
+                <p class="text-[11px] text-slate-500 capitalize" x-text="p.purpose.replace('_', ' ')"></p>
+              </td>
+              <td class="p-4 font-semibold tabular-nums text-slate-900" x-text="window.msFmt.bdt(p.amount)"></td>
+              <td class="p-4 text-slate-600" x-text="(p.paymentMethod || 'PayStation') + (p.trxId ? ' · ' + p.trxId : '')"></td>
+              <td class="p-4">
+                <span class="ein-badge capitalize" :class="p.status === 'paid' ? 'ein-badge-ok' : (p.status === 'failed' || p.status === 'cancelled' ? 'ein-badge-err' : 'ein-badge-warn')" x-text="p.status"></span>
+              </td>
+              <td class="p-4 text-slate-500 whitespace-nowrap" x-text="window.msFmt.datetime(p.createdAt)"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <script is:inline>
+    function paymentsPage() {
+      return {
+        items: [],
+        mode: 'local_sandbox_simulator',
+        submitting: false,
+        err: '',
+        form: { purpose: 'reservation_deposit', title: 'Vehicle Reservation Deposit', amount: 10000, phone: '01711000004', targetId: '' },
+        async load() {
+          const qs = new URLSearchParams(window.location.search);
+          if (qs.get('purpose')) this.form.purpose = qs.get('purpose');
+          if (qs.get('title')) this.form.title = qs.get('title');
+          if (qs.get('amount')) this.form.amount = Number(qs.get('amount'));
+          if (qs.get('targetId')) this.form.targetId = qs.get('targetId');
+          try {
+            const d = await window.msApi.get('/api/payments');
+            this.items = d.items || [];
+            this.mode = d.mode || 'local_sandbox_simulator';
+          } catch (e) { this.err = e.message; }
+        },
+        async pay() {
+          this.err = '';
+          this.submitting = true;
+          try {
+            const d = await window.msApi.post('/api/payments/initiate', this.form);
+            if (d.paymentUrl) window.location.href = d.paymentUrl;
+          } catch (e) {
+            this.err = e.message;
+            this.submitting = false;
+          }
+        },
+      };
+    }
+  </script>
+</AppLayout>

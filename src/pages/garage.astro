@@ -1,0 +1,44 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Garage Profile" description="View certified garage service packages and book an appointment." active="garages">
+  <section class="max-w-4xl mx-auto px-4 sm:px-6 py-10" x-data="{ garage: null, async load(){ const id = new URLSearchParams(window.location.search).get('id'); if (!id) return; const d = await window.msApi.get('/api/garages?id=' + id); this.garage = d.item; } }" x-init="load()">
+    <nav class="text-xs text-slate-500 mb-6 flex items-center gap-1.5">
+      <a href="/garages" class="hover:text-slate-900">Garages</a>
+      <span>/</span>
+      <span class="text-slate-900 font-medium" x-text="garage?.name || 'Profile'"></span>
+    </nav>
+
+    <div x-show="garage" x-cloak class="space-y-6">
+      <div class="ein-card p-6 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <span class="ein-badge ein-badge-ok mb-2">Certified Partner Garage</span>
+          <h1 class="text-2xl font-semibold text-slate-900" x-text="garage?.name"></h1>
+          <p class="text-sm text-slate-500 mt-1" x-text="(garage?.address || '') + ' · ' + (garage?.phone || '')"></p>
+        </div>
+        <div class="flex gap-2">
+          <a :href="'/booking?garageId=' + garage?._id" class="ein-btn ein-btn-primary text-xs">Book Service</a>
+          <a href="/finance-apply?type=garage_finance" class="ein-btn ein-btn-secondary text-xs">Garage Finance Inquiry</a>
+        </div>
+      </div>
+
+      <div class="ein-card p-6">
+        <h2 class="text-base font-semibold text-slate-900 mb-4">Service Packages</h2>
+        <div class="divide-y divide-slate-200/70">
+          <template x-for="s in (garage?.services || [])" :key="s.name">
+            <div class="py-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p class="font-medium text-sm text-slate-900" x-text="s.name"></p>
+                <p class="text-xs text-slate-500" x-text="'Estimated duration: ' + (s.durationMin || 60) + ' mins'"></p>
+              </div>
+              <div class="flex items-center gap-3">
+                <span class="font-semibold text-sm tabular-nums text-slate-900" x-text="window.msFmt.bdt(s.price)"></span>
+                <a :href="'/booking?garageId=' + garage?._id + '&service=' + encodeURIComponent(s.name) + '&price=' + s.price" class="ein-btn ein-btn-secondary text-xs py-1">Select</a>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+  </section>
+</AppLayout>
