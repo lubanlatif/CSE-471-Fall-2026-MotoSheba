@@ -11,28 +11,58 @@ import AppLayout from '../layouts/AppLayout.astro';
       <p class="text-sm text-slate-500">Extract fields from uploaded documents and run cross-document mismatch checks. No output represents a credit score, approval, or verified ownership proof.</p>
     </div>
 
-    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+    <div x-show="err" x-cloak role="alert" class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-      <!-- Extract Fields -->
-      <form @submit.prevent="runExtract()" class="ein-card p-6 space-y-4">
+      <div class="ein-card p-6 space-y-4">
         <h2 class="text-base font-semibold text-slate-900">1. Document Field Extraction</h2>
-        <p class="text-xs text-slate-500">Paste OCR/document text to extract applicant name, chassis number, NID, and amount.</p>
-        <textarea x-model="extractText" rows="5" class="ein-input font-mono text-xs" placeholder="Name: Farhan Ahmed&#10;Chassis No: AZSH20-1048291&#10;NID: 1992847561023&#10;Amount: 6850000"></textarea>
-        <button type="submit" class="ein-btn ein-btn-primary text-xs">Run Extraction</button>
-      </form>
+        <div class="flex flex-wrap gap-2" role="group" aria-label="Extraction method">
+          <button type="button" @click="extractMode = 'upload'" :aria-pressed="extractMode === 'upload'" :class="extractMode === 'upload' ? 'ein-btn-primary' : 'ein-btn-secondary'" class="ein-btn text-xs">Scan a file</button>
+          <button type="button" @click="extractMode = 'text'" :aria-pressed="extractMode === 'text'" :class="extractMode === 'text' ? 'ein-btn-primary' : 'ein-btn-secondary'" class="ein-btn text-xs">Paste text</button>
+        </div>
+
+        <form x-show="extractMode === 'upload'" @submit.prevent="runUpload($event.currentTarget)" class="space-y-4" x-cloak>
+          <label class="block text-xs font-medium text-slate-700">
+            Vehicle document
+            <select name="documentType" class="ein-input mt-1 text-xs" required>
+              <option value="registration_certificate">Registration certificate (Blue Book)</option>
+              <option value="tax_token">Tax token</option>
+              <option value="fitness_certificate">Fitness certificate</option>
+            </select>
+          </label>
+          <label class="block text-xs font-medium text-slate-700">
+            Scan or photo
+            <input type="file" name="documentFile" class="ein-input mt-1 text-xs" accept="image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf" aria-describedby="scan-limits" required />
+          </label>
+          <p id="scan-limits" class="text-xs text-slate-500">JPEG, PNG, or PDF up to 3 MB. PDFs can contain up to 5 pages.</p>
+          <label class="flex items-start gap-2 text-xs text-slate-600">
+            <input name="consent" type="checkbox" class="mt-0.5" required />
+            This file stays in your browser. I consent to sending the recognized text to MotoSheba and saving extracted fields for review.
+          </label>
+          <button type="submit" :disabled="scanning" class="ein-btn ein-btn-primary text-xs disabled:opacity-60" x-text="scanning ? 'Scanning…' : 'Scan document'">Scan document</button>
+          <p class="text-xs" :class="scanning ? 'text-slate-500' : 'text-emerald-700'" role="status" x-text="scanMessage"></p>
+        </form>
+
+        <form x-show="extractMode === 'text'" @submit.prevent="runExtract()" class="space-y-4" x-cloak>
+          <label class="block text-xs font-medium text-slate-700">
+            Document text
+            <textarea x-model="extractText" rows="5" class="ein-input mt-1 font-mono text-xs" placeholder="Name: Farhan Ahmed&#10;Chassis No: AZSH20-1048291&#10;NID: 1992847561023&#10;Amount: 6850000"></textarea>
+          </label>
+          <button type="submit" class="ein-btn ein-btn-primary text-xs">Run Extraction</button>
+        </form>
+      </div>
 
       <!-- Cross-Document Check -->
-      <form @submit.prevent="runCheck()" class="ein-card p-6 space-y-3">
+      <form @submit.prevent="runCheck()" x-ref="crossCheck" class="ein-card p-6 space-y-3">
         <h2 class="text-base font-semibold text-slate-900">2. Cross-Document Mismatch Check</h2>
         <p class="text-xs text-slate-500">Compare declared application values against extracted document values to raise review flags.</p>
         <div class="grid grid-cols-2 gap-3">
           <input type="text" x-model="check.applicationName" placeholder="Application Name" class="ein-input text-xs" />
-          <input type="text" x-model="check.documentName" placeholder="Document Name" class="ein-input text-xs" />
+          <input type="text" x-model="check.documentName" @input="check.documentId = ''" placeholder="Document Name" class="ein-input text-xs" />
           <input type="text" x-model="check.applicationChassis" placeholder="Application Chassis" class="ein-input text-xs" />
-          <input type="text" x-model="check.documentChassis" placeholder="Document Chassis" class="ein-input text-xs" />
+          <input type="text" x-model="check.documentChassis" @input="check.documentId = ''" placeholder="Document Chassis" class="ein-input text-xs" />
           <input type="number" x-model.number="check.applicationAmount" placeholder="Application Amount (৳)" class="ein-input text-xs" />
-          <input type="number" x-model.number="check.documentAmount" placeholder="Document Amount (৳)" class="ein-input text-xs" />
+          <input type="number" x-model.number="check.documentAmount" @input="check.documentId = ''" placeholder="Document Amount (৳)" class="ein-input text-xs" />
         </div>
         <button type="submit" class="ein-btn ein-btn-primary text-xs">Run Cross-Check</button>
       </form>
@@ -48,14 +78,31 @@ import AppLayout from '../layouts/AppLayout.astro';
         <div class="ein-card p-5 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              <span class="ein-badge capitalize" x-text="f.targetType"></span>
+              <span class="ein-badge capitalize" x-text="documentLabels[f.documentType] || f.targetType"></span>
+              <span x-show="f.source === 'demo_fixture'" class="ein-badge ein-badge-sim">Demo scan</span>
               <span class="ein-badge ein-badge-warn">For human review</span>
               <span class="text-xs text-slate-500" x-text="window.msFmt.datetime(f.createdAt)"></span>
             </div>
             <span class="ein-badge capitalize" :class="f.reviewStatus === 'confirmed' ? 'ein-badge-ok' : (f.reviewStatus === 'dismissed' ? '' : 'ein-badge-warn')" x-text="f.reviewStatus"></span>
           </div>
 
-          <div class="text-xs font-mono bg-slate-50 border border-slate-200/70 rounded-lg p-3 text-slate-700" x-text="'Extracted: ' + JSON.stringify(f.extracted)"></div>
+          <template x-if="f.documentType">
+            <div class="space-y-3">
+              <dl class="grid grid-cols-1 sm:grid-cols-2 gap-3 rounded-lg border border-slate-200/70 bg-slate-50 p-3 text-xs">
+                <template x-for="[field, label] in Object.entries(fieldLabels)" :key="field">
+                  <div>
+                    <dt class="font-medium text-slate-500" x-text="label"></dt>
+                    <dd class="mt-1 break-words text-slate-900" x-text="f.extracted?.[field] || '—'"></dd>
+                    <dd x-show="f.evidence?.[field] && f.evidence[field] !== f.extracted?.[field]" class="mt-1 break-words text-slate-500" x-text="f.evidence?.[field]"></dd>
+                  </div>
+                </template>
+              </dl>
+              <button type="button" x-show="f.extracted?.ownerName || f.extracted?.chassisNo" @click="useInCrossCheck(f)" class="ein-btn ein-btn-secondary text-xs py-1">Use in cross-check</button>
+            </div>
+          </template>
+          <template x-if="!f.documentType">
+            <div class="text-xs font-mono bg-slate-50 border border-slate-200/70 rounded-lg p-3 text-slate-700" x-text="'Extracted: ' + JSON.stringify(f.extracted)"></div>
+          </template>
 
           <ul class="space-y-1.5 text-xs" x-show="(f.flags || []).length > 0">
             <template x-for="fl in (f.flags || [])" :key="fl.code">
@@ -78,15 +125,70 @@ import AppLayout from '../layouts/AppLayout.astro';
     </div>
   </section>
 
+  <script>
+    window.msScanVehicleDocument = async (file, reportProgress) => {
+      const { scanVehicleDocument } = await import('../scripts/document-ocr-member-c.js');
+      return scanVehicleDocument(file, reportProgress);
+    };
+  </script>
+
   <script is:inline>
     function aiReview() {
       return {
+        extractMode: 'upload',
         extractText: 'Name: Farhan Ahmed\nChassis No: AZSH20-1048291\nNID: 1992847561023\nAmount: 6850000',
-        check: { applicationName: 'Farhan Ahmed', documentName: 'F. Ahmed', applicationChassis: 'AZSH20-1048291', documentChassis: 'AZSH20-1048291', applicationAmount: 6850000, documentAmount: 6920000 },
+        check: { documentId: '', applicationName: 'Farhan Ahmed', documentName: 'F. Ahmed', applicationChassis: 'AZSH20-1048291', documentChassis: 'AZSH20-1048291', applicationAmount: 6850000, documentAmount: 6920000 },
+        documentLabels: { registration_certificate: 'Blue Book', tax_token: 'Tax token', fitness_certificate: 'Fitness certificate' },
+        fieldLabels: { ownerName: 'Owner name', chassisNo: 'Chassis / VIN', registrationNo: 'Registration number', issueDate: 'Issue date', expiryDate: 'Expiry date' },
+        scanning: false,
+        scanMessage: '',
         flags: [],
         err: '',
         async load() {
           try { const d = await window.msApi.get('/api/ai/flags/all'); this.flags = d.items || []; } catch {}
+        },
+        async runUpload(form) {
+          if (this.scanning) return;
+          this.err = '';
+          this.scanMessage = '';
+          if (this.$store.auth.loaded && !this.$store.auth.user) {
+            this.err = 'Sign in to scan a document and save it for review.';
+            return;
+          }
+          const data = new FormData(form);
+          const file = data.get('documentFile');
+          if (!file?.size || file.size > 3 * 1024 * 1024) {
+            this.err = 'Choose a file up to 3 MB.';
+            return;
+          }
+
+          this.scanning = true;
+          this.scanMessage = 'Opening the browser scanner…';
+          try {
+            const ocrText = await window.msScanVehicleDocument(file, message => { this.scanMessage = message; });
+            this.scanMessage = 'Saving extracted fields…';
+            const result = await window.msApi.post('/api/ai/extract', {
+              documentType: data.get('documentType'),
+              ocrText,
+              consent: data.has('consent'),
+            });
+            this.flags = [result.item, ...this.flags.filter(flag => flag._id !== result.item._id)].slice(0, 100);
+            this.scanMessage = 'Scan saved in the review queue below.';
+            form.elements.documentFile.value = '';
+            form.elements.consent.checked = false;
+          } catch (error) {
+            this.err = error.message || 'The file could not be read. Try a clearer scan.';
+            this.scanMessage = '';
+          } finally {
+            this.scanning = false;
+          }
+        },
+        useInCrossCheck(item) {
+          this.check.documentId = item.documentId;
+          this.check.documentName = item.extracted.ownerName || '';
+          this.check.documentChassis = item.extracted.chassisNo || '';
+          this.check.documentAmount = '';
+          this.$refs.crossCheck.scrollIntoView({ block: 'nearest' });
         },
         async runExtract() {
           this.err = '';
