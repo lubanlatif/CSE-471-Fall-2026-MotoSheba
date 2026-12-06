@@ -204,6 +204,7 @@ sequenceDiagram
 - **Simulated Provider Console (`/provider-queue`, `/provider-application`):** Visibly labeled **Simulated Environment** where `provider` or `admin` reviews finance, insurance, garage-finance, and claim applications (`PATCH /api/provider/applications/:id`), appending every transition to `statusHistory[]`.
 
 ### D. Phase 3 — AI Trust Layer (`/ai-review`)
+- **Member C vehicle document OCR:** Scan a JPEG, PNG, or PDF (3 MB max, up to 5 PDF pages) for a Blue Book, tax token, or fitness certificate. Tesseract.js reads Bangla and English in the browser, and PDF.js renders scanned PDF pages. MotoSheba receives the recognized text with user consent and saves extracted fields, evidence snippets, and review flags in the existing queue. No cloud credentials are required for document scanning.
 - **Document Field Extraction (`POST /api/ai/extract`):** Extracts applicant name, chassis/VIN, NID, and monetary amount from document text and stores structured findings in `aiFlags`.
 - **Cross-Document & Duplicate Checks (`POST /api/ai/check`):** Detects name mismatches, chassis mismatches, >৳50,000 amount variances, and duplicate chassis listings.
 - **Strict Human-Review Boundary:** Every flag is visibly labeled **"For human review"** with an explicit disclaimer. Admins confirm or dismiss flags (`PATCH /api/ai/flags/:id`) to track extraction precision and false-positive rates in the Admin Console.
@@ -344,7 +345,7 @@ PAYSTATION_PAY_WITH_CHARGE=0
 BULKSMSBD_API_KEY=your_bulksmsbd_api_key
 BULKSMSBD_SENDER_ID=your_sender_id
 
-# Google Cloud Vision OCR (optional — runs local odometer fallback if omitted)
+# Optional Google Cloud Vision OCR for the odometer scanner
 GOOGLE_VISION_API_KEY=
 ```
 
