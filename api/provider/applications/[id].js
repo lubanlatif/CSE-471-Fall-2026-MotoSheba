@@ -1,3 +1,4 @@
+const { notifyStatus, notifyRenewal, dhakaDate } = require('../../../lib/notifications');
 // api/provider/applications/[id].js — PATCH /api/provider/applications/:id (Simulated Provider Decision)
 const { col, toObjectId } = require('../../../lib/db');
 const { requireAuth, writeAuditLog } = require('../../../lib/auth');
@@ -26,10 +27,27 @@ module.exports = async function handler(req, res) {
     const note = sanitize(body.note || `Simulated provider marked application as ${status}.`, 400);
     const entry = { status, note, by: `${user.name} (Simulated Provider)`, at: new Date() };
 
-    await applications.updateOne(
-      { _id: id },
-      { $set: { status, updatedAt: new Date() }, $push: { statusHistory: entry } }
+    const changes = { status, updatedAt: entry.at };
+    if (status === 'active' && existing.type === 'insurance') {
+      const date = body.renewalDate || existing.renewalDate;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) ||
+          new Date(date).toISOString().slice(0, 10) !== date || date < dhakaDate()) {
+        return res.status(400).json({ error: 'Choose a valid renewal date from today onward.' });
+      }
+      changes.renewalDate = date;
+    }
+    const sameStatus = existing.status === status;
+    if (sameStatus && changes.renewalDate === existing.renewalDate) {
+      return res.status(200).json({ item: existing, isSimulated: true });
+    }
+    const updated = await applications.findOneAndUpdate(
+      { _id: id, updatedAt: existing.updatedAt },
+      { $set: changes, $push: { statusHistory: entry } },
+      { returnDocument: 'after' }
     );
+    if (!updated) return res.status(409).json({ error: 'Application changed. Reload before deciding.' });
+    if (!sameStatus) await notifyStatus(updated);
+    if (changes.renewalDate) await notifyRenewal(updated);
 
     await writeAuditLog({
       actorId: user.id,
@@ -40,7 +58,7 @@ module.exports = async function handler(req, res) {
       details: { note, isSimulated: true },
     });
 
-    const updated = await applications.findOne({ _id: id });
+
     return res.status(200).json({ item: updated, isSimulated: true });
   } catch (err) {
     return res.status(400).json({ error: err.message });

@@ -392,3 +392,23 @@ When testing checkout on `/payments` (or deposits/subscriptions/insurance premiu
 > - Loan EMI and insurance figures are computed deterministically on the server with explicit formulas and assumptions.
 > - Simulated lenders and insurers are labeled as simulations across every UI view.
 > - AI document extraction and cross-check flags are labeled **"For human review"** only and never presented as official credit scores, approvals, or verified ownership proofs.
+
+
+## Member C workshop and notification setup
+
+Replica sets use a transaction for job completion and passport updates. Standalone MongoDB saves a pending snapshot so the same completion can be retried after an interruption.
+Garage operators can filter orders, save labor and part quantities, then complete a job in
+`/garage-dashboard`. Customers can approve a quotation in My Bookings. A completed card is locked.
+
+For live dispatch configure these server-side environment variables.
+
+- BulkSMSBD uses `BULKSMSBD_API_KEY` and `BULKSMSBD_SENDER_ID`.
+- Resend uses `RESEND_API_KEY` and `NOTIFICATION_FROM` with a verified sender.
+- Set `CRON_SECRET` in Vercel for the daily 09:00 Bangladesh time renewal and retry scan.
+  Admin Operations can run the same check locally. Each failed channel gets up to four attempts.
+
+Omit both credentials for each gateway to use simulation. Check `/notifications` for per-channel
+results. Submitted means the gateway accepted the request. Delivery to a device is unconfirmed.
+On the provider application page, set the renewal date when activating an insurance policy.
+Existing active policies without dates need a provider date before scheduling can begin.
+Reminders run once in the seven days before renewal and once on the due date.

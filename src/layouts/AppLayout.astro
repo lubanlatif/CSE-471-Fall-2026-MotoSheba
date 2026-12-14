@@ -96,7 +96,7 @@ const navLinks = [
             <div
               x-show="menu"
               x-cloak
-              class="ein-card absolute right-0 mt-2 w-56 p-1.5 z-50 text-sm"
+              class="ein-card absolute right-0 mt-2 max-h-[75vh] overflow-y-auto w-56 p-1.5 z-50 text-sm"
             >
               <a href="/profile" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Profile &amp; Verification</a>
               <a href="/health-dashboard" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Car Health &amp; OCR</a>
@@ -104,6 +104,8 @@ const navLinks = [
               <a href="/subscriptions" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Wash Subscriptions</a>
               <a href="/sos-dispatch" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">SOS &amp; Live Tracking</a>
               <a href="/used-parts" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Used Parts Bidding</a>
+              <a x-show="['buyer','seller'].includes($store.auth.user.role)" href="/garage-dashboard" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">My Bookings</a>
+              <a href="/notifications" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Notifications</a>
               <a href="/reservations" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Reservations</a>
               <a href="/inquiries" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Inquiries</a>
               <a href="/my-applications" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">My Applications</a>

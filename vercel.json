@@ -5,6 +5,7 @@
   "outputDirectory": "dist",
   "cleanUrls": true,
   "trailingSlash": false,
+  "crons": [{ "path": "/api/notifications", "schedule": "0 3 * * *" }],
   "headers": [
     {
       "source": "/(.*)",

@@ -1,3 +1,4 @@
+const { notifyStatus } = require('../../lib/notifications');
 // api/applications/index.js — GET /api/applications & POST /api/applications
 const { col, toObjectId } = require('../../lib/db');
 const { requireAuth, writeAuditLog } = require('../../lib/auth');
@@ -12,7 +13,7 @@ module.exports = async function handler(req, res) {
 
   if (req.method === 'GET') {
     const filter = {};
-    if (user.role === 'admin' || user.role === 'provider') {
+    if (req.query?.mine !== 'true' && (user.role === 'admin' || user.role === 'provider')) {
       // Provider & admin can view all or filtered by type
     } else {
       filter.applicantId = user.id;
@@ -89,6 +90,7 @@ module.exports = async function handler(req, res) {
 
       const result = await applications.insertOne(doc);
       doc._id = result.insertedId;
+      await notifyStatus(doc);
 
       await writeAuditLog({
         actorId: user.id,

@@ -9,6 +9,7 @@ import AppLayout from '../layouts/AppLayout.astro';
     <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
     <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
 
+    <a href="/garage-dashboard" class="ein-btn ein-btn-secondary mb-4 text-xs">View my bookings</a>
     <form @submit.prevent="submit()" class="ein-card p-6 space-y-4">
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
