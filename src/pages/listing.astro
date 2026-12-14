@@ -59,9 +59,28 @@ import AppLayout from '../layouts/AppLayout.astro';
               :href="'/vehicle-passport?public=' + passportId"
               class="ein-btn ein-btn-primary text-xs w-full"
             >View Verified Digital Passport</a>
+            <a :href="'/matcher?listingId=' + car?._id" class="ein-btn ein-btn-primary text-xs w-full">Match Financing &amp; Insurance</a>
             <a :href="'/loan-calculator?price=' + car?.price" class="ein-btn ein-btn-secondary text-xs flex-1">Estimate Loan</a>
             <a :href="'/insurance-quote?value=' + car?.price + '&year=' + car?.year" class="ein-btn ein-btn-secondary text-xs flex-1">Insurance Quote</a>
             <a :href="'/booking?vehicle=' + encodeURIComponent(car?.title || '')" class="ein-btn ein-btn-secondary text-xs w-full">Book Pre-Purchase Inspection</a>
+          </div>
+        </div>
+
+        <!-- Latest 150-Point Digital Inspection (if linked) -->
+        <div class="ein-card p-6 space-y-3" x-show="digitalInspection" x-cloak>
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-semibold text-slate-900">150-Point Digital Inspection</h2>
+            <span class="ein-badge ein-badge-ok" x-text="(digitalInspection?.summary?.completionPercentage ?? 0) + '% Complete'"></span>
+          </div>
+          <p class="text-xs text-slate-600" x-text="'Ref ' + digitalInspection?.referenceCode + ' · Inspector: ' + digitalInspection?.inspectorName + ' · ' + window.msFmt.date(digitalInspection?.inspectionDate)"></p>
+          <div class="flex flex-wrap gap-3 text-[11px]">
+            <span class="text-emerald-700 font-medium" x-text="'Passed: ' + (digitalInspection?.summary?.passedPoints ?? 0)"></span>
+            <span class="text-amber-700 font-medium" x-text="'Minor: ' + (digitalInspection?.summary?.minorIssues ?? 0)"></span>
+            <span class="text-rose-700 font-medium" x-text="'Major: ' + (digitalInspection?.summary?.majorIssues ?? 0)"></span>
+          </div>
+          <div class="flex gap-2 pt-1">
+            <a :href="'/digital-inspection?id=' + digitalInspection?._id" class="ein-btn ein-btn-secondary text-xs flex-1 py-1.5">View Full Report</a>
+            <a :href="'/api/digital-inspections/export-pdf?inspectionId=' + digitalInspection?._id" target="_blank" class="ein-btn ein-btn-primary text-xs flex-1 py-1.5">Download PDF</a>
           </div>
         </div>
 
@@ -96,6 +115,7 @@ import AppLayout from '../layouts/AppLayout.astro';
       return {
         car: null,
         passportId: null,
+        digitalInspection: null,
         loading: true,
         resDate: '',
         resNotes: '',
@@ -111,6 +131,7 @@ import AppLayout from '../layouts/AppLayout.astro';
             const d = await window.msApi.get('/api/listings/' + id);
             this.car = d.item;
             this.passportId = d.passportId || null;
+            this.digitalInspection = d.digitalInspection || null;
           } catch {}
           this.loading = false;
         },

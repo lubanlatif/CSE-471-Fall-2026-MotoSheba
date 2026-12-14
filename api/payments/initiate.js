@@ -4,24 +4,48 @@ const { col } = require('../../lib/db');
 const { requireAuth, writeAuditLog } = require('../../lib/auth');
 const { readJsonBody, sanitize, clampNumber } = require('../../lib/validate');
 const { initiatePayStationPayment } = require('../../lib/paystation');
+const { enforceRateLimit } = require('../../lib/rateLimit');
+
+const ALLOWED_PURPOSES = [
+  'reservation_deposit',
+  'appointment_deposit',
+  'garage_booking',
+  'service_invoice',
+  'spare_parts',
+  'insurance_premium',
+  'finance_fee',
+];
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  if (!enforceRateLimit(req, res, 'payment_initiate', { windowMs: 60000, max: 20 })) return;
   const user = await requireAuth(req, res);
   if (!user) return;
 
   try {
     const body = await readJsonBody(req);
-    const purpose = ['reservation_deposit', 'garage_booking', 'insurance_premium', 'finance_fee'].includes(body.purpose)
+    const purpose = ALLOWED_PURPOSES.includes(body.purpose)
       ? body.purpose
       : 'reservation_deposit';
     const amount = Math.round(clampNumber(body.amount, 10, 50000000, 0));
     if (!amount) return res.status(400).json({ error: 'Valid payment amount (BDT) is required.' });
 
-    const title = sanitize(body.title || `MotoSheba ${purpose.replace('_', ' ')}`, 140);
+    const title = sanitize(body.title || `MotoSheba ${purpose.replace(/_/g, ' ')}`, 140);
     const targetId = sanitize(body.targetId || '', 60);
     const custPhone = sanitize(body.phone || user.phone || '01700000000', 30);
     const custAddress = sanitize(body.address || 'Dhaka, Bangladesh', 200);
+
+    // Duplicate payment prevention
+    const payments = await col('payments');
+    if (targetId) {
+      const alreadyPaid = await payments.findOne({ targetId, purpose, status: 'paid' });
+      if (alreadyPaid) {
+        return res.status(409).json({
+          error: `Duplicate payment prevented: this ${purpose.replace(/_/g, ' ')} is already paid (Invoice: ${alreadyPaid.invoiceNumber}).`,
+          existingPayment: alreadyPaid,
+        });
+      }
+    }
 
     const invoiceNumber = `MS-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
 
@@ -41,7 +65,6 @@ module.exports = async function handler(req, res) {
       callbackUrl,
     });
 
-    const payments = await col('payments');
     const now = new Date();
     const doc = {
       invoiceNumber: ps.invoiceNumber,

@@ -1,0 +1,779 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout
+  title="150-Point Digital Inspection & History Exporter"
+  description="Standardized 150-point vehicle inspection checklist, integrated MotoSheba vehicle history, and downloadable PDF condition reports."
+  active="passport"
+>
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="digitalInspectionApp()" x-init="init()">
+    <!-- Header -->
+    <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+      <div>
+        <div class="flex flex-wrap items-center gap-2 mb-1.5">
+          <span class="ein-badge ein-badge-ok">150-Point Standardized Checklist</span>
+          <span class="ein-badge">12 Categories &middot; Downloadable PDF Report</span>
+        </div>
+        <h1 class="text-2xl font-semibold text-slate-900">Digital Vehicle Inspection &amp; History Exporter</h1>
+        <p class="text-sm text-slate-500 mt-0.5">
+          Conduct structured 150-point inspections, combine verified garage &amp; BRTA history, compare past reports, and export PDFs.
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-2 text-xs">
+        <a href="/vehicle-passport" class="ein-btn ein-btn-secondary py-1.5">Vehicle Passports</a>
+        <a href="/inspection-report" class="ein-btn ein-btn-secondary py-1.5">Legacy Reports</a>
+      </div>
+    </div>
+
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+
+    <!-- Main View Switcher -->
+    <div class="flex flex-wrap gap-2 mb-6 border-b border-slate-200/80 pb-3 text-xs">
+      <button type="button" @click="view = 'list'; loadList()" :class="view === 'list' ? 'ein-btn ein-btn-primary' : 'ein-btn ein-btn-secondary'">
+        Inspections &amp; Reports
+      </button>
+      <button
+        type="button"
+        x-show="$store.auth.user && ['garage','admin'].includes($store.auth.user.role)"
+        x-cloak
+        @click="view = 'create'"
+        :class="view === 'create' ? 'ein-btn ein-btn-primary' : 'ein-btn ein-btn-secondary'"
+      >
+        + New 150-Point Inspection
+      </button>
+      <button
+        type="button"
+        x-show="activeInspection"
+        x-cloak
+        @click="view = 'checklist'"
+        :class="view === 'checklist' ? 'ein-btn ein-btn-primary' : 'ein-btn ein-btn-secondary'"
+      >
+        150-Point Checklist (<span x-text="(activeInspection?.summary?.completionPercentage ?? 0) + '%'"></span>)
+      </button>
+      <button
+        type="button"
+        x-show="activeInspection"
+        x-cloak
+        @click="view = 'preview'"
+        :class="view === 'preview' ? 'ein-btn ein-btn-primary' : 'ein-btn ein-btn-secondary'"
+      >
+        Report Preview &amp; PDF
+      </button>
+      <button type="button" @click="view = 'compare'" :class="view === 'compare' ? 'ein-btn ein-btn-primary' : 'ein-btn ein-btn-secondary'">
+        Compare Reports
+      </button>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 1: INSPECTION LIST                                               -->
+    <!-- ===================================================================== -->
+    <div x-show="view === 'list'" class="space-y-4">
+      <div class="ein-card p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div class="flex flex-wrap items-center gap-2">
+          <select x-model="statusFilter" @change="loadList()" class="ein-input w-40 py-1.5 text-xs">
+            <option value="">All Statuses</option>
+            <option value="submitted">Submitted (Locked)</option>
+            <option value="draft">Draft (In Progress)</option>
+          </select>
+          <button type="button" @click="loadList()" class="ein-btn ein-btn-secondary py-1.5 text-xs">Refresh</button>
+        </div>
+        <p class="text-slate-500" x-text="inspections.length + ' inspection record(s) found'"></p>
+      </div>
+
+      <div x-show="loadingList" class="ein-card p-8 text-center text-sm text-slate-500">Loading inspections...</div>
+      <div x-show="!loadingList && inspections.length === 0" x-cloak class="ein-card p-8 text-center text-sm text-slate-500">
+        No 150-point digital inspections found.
+        <span x-show="!$store.auth.user"> <a href="/login" class="underline text-slate-900">Sign in</a> as Garage or Admin to create one, or open from a public Vehicle Passport.</span>
+      </div>
+
+      <div class="space-y-3">
+        <template x-for="ins in inspections" :key="ins._id">
+          <div class="ein-card p-5 flex flex-wrap items-center justify-between gap-4">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="ein-badge" :class="ins.status === 'submitted' ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="ins.status === 'submitted' ? 'Submitted (Locked)' : 'Draft'"></span>
+                <span class="ein-badge font-mono" x-text="ins.referenceCode"></span>
+                <span class="ein-badge tabular-nums" x-text="'Completion: ' + (ins.summary?.completionPercentage ?? 0) + '%'"></span>
+              </div>
+              <h2 class="text-base font-semibold text-slate-900" x-text="ins.vehicleLabel"></h2>
+              <p class="text-xs text-slate-500" x-text="'Inspector: ' + ins.inspectorName + ' · Date: ' + window.msFmt.date(ins.inspectionDate) + ' · Mileage: ' + Number(ins.mileageKm || 0).toLocaleString() + ' km'"></p>
+              <div class="flex flex-wrap gap-3 text-[11px] pt-1">
+                <span class="text-emerald-700 font-medium" x-text="'Passed: ' + (ins.summary?.passedPoints ?? 0)"></span>
+                <span class="text-amber-700 font-medium" x-text="'Minor: ' + (ins.summary?.minorIssues ?? 0)"></span>
+                <span class="text-rose-700 font-medium" x-text="'Major: ' + (ins.summary?.majorIssues ?? 0)"></span>
+                <span class="text-slate-500" x-text="'Not Inspected: ' + (ins.summary?.notInspectedPoints ?? 150)"></span>
+              </div>
+            </div>
+            <div class="flex flex-wrap gap-2 text-xs">
+              <button type="button" @click="openInspection(ins._id, 'checklist')" class="ein-btn ein-btn-secondary py-1.5 text-xs">
+                <span x-text="ins.status === 'submitted' ? 'View 150 Items' : 'Continue Checklist'"></span>
+              </button>
+              <button type="button" @click="openInspection(ins._id, 'preview')" class="ein-btn ein-btn-secondary py-1.5 text-xs">
+                Preview Report
+              </button>
+              <a :href="'/api/digital-inspections/export-pdf?inspectionId=' + ins._id" target="_blank" class="ein-btn ein-btn-primary py-1.5 text-xs">
+                Download PDF
+              </a>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 2: CREATE NEW 150-POINT INSPECTION (GARAGE / ADMIN)              -->
+    <!-- ===================================================================== -->
+    <div x-show="view === 'create'" x-cloak class="ein-card p-6 max-w-3xl space-y-5">
+      <div>
+        <h2 class="text-lg font-semibold text-slate-900">Start New 150-Point Digital Inspection</h2>
+        <p class="text-xs text-slate-500 mt-0.5">All 150 items initialize as "Not Inspected". You can save progress as a draft and submit when ready.</p>
+      </div>
+
+      <form @submit.prevent="createInspection()" class="space-y-4 text-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div class="sm:col-span-2">
+            <label class="block font-medium text-slate-700 mb-1">Select Registered Vehicle *</label>
+            <select x-model="createForm.vehicleId" required class="ein-input">
+              <option value="">-- Choose registered vehicle --</option>
+              <template x-for="v in vehicles" :key="v._id">
+                <option :value="v._id" x-text="v.year + ' ' + v.make + ' ' + v.model + ' (' + (v.registrationNumber || v.chassisNo || 'Unregistered') + ')'"></option>
+              </template>
+            </select>
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Inspection Date *</label>
+            <input type="date" x-model="createForm.inspectionDate" required class="ein-input" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Recorded Vehicle Mileage (km) *</label>
+            <input type="number" min="0" x-model.number="createForm.mileageKm" required class="ein-input tabular-nums" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Inspector Name</label>
+            <input type="text" x-model="createForm.inspectorName" placeholder="Leave blank to use your account name" class="ein-input" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Supporting Vehicle Photo (JPEG/PNG/WebP, max 250KB)</label>
+            <input type="file" accept="image/jpeg,image/png,image/webp" @change="handleCreateImage($event)" class="ein-input py-1.5 text-xs" />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-medium text-slate-700 mb-1">Initial Inspection Notes</label>
+            <textarea x-model="createForm.notes" rows="3" placeholder="Workshop bay, weather/lighting conditions, test drive notes..." class="ein-input"></textarea>
+          </div>
+        </div>
+        <button type="submit" :disabled="creating" class="ein-btn ein-btn-primary">
+          <span x-text="creating ? 'Initializing 150-Point Checklist...' : 'Create Inspection Draft'"></span>
+        </button>
+      </form>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 3: 150-POINT CHECKLIST WORKSPACE                                 -->
+    <!-- ===================================================================== -->
+    <div x-show="view === 'checklist' && activeInspection" x-cloak class="space-y-5">
+      <!-- Top Bar -->
+      <div class="ein-card p-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <div class="flex flex-wrap items-center gap-2 mb-1">
+            <span class="ein-badge" :class="activeInspection?.status === 'submitted' ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="activeInspection?.status === 'submitted' ? 'Submitted (Locked)' : 'Draft Mode'"></span>
+            <span class="ein-badge font-mono" x-text="activeInspection?.referenceCode"></span>
+          </div>
+          <h2 class="text-base font-semibold text-slate-900" x-text="activeInspection?.vehicleLabel"></h2>
+          <p class="text-xs text-slate-500" x-text="'Inspector: ' + activeInspection?.inspectorName + ' · Mileage: ' + Number(activeInspection?.mileageKm || 0).toLocaleString() + ' km'"></p>
+        </div>
+        <div class="flex flex-wrap gap-2 text-xs">
+          <button
+            type="button"
+            x-show="canEditActive()"
+            @click="saveChecklist(false)"
+            :disabled="saving"
+            class="ein-btn ein-btn-secondary py-1.5"
+          >
+            <span x-text="saving ? 'Saving...' : 'Save Draft Progress'"></span>
+          </button>
+          <button
+            type="button"
+            x-show="canEditActive()"
+            @click="saveChecklist(true)"
+            :disabled="saving"
+            class="ein-btn ein-btn-primary py-1.5"
+          >
+            Submit &amp; Lock Inspection
+          </button>
+          <button type="button" @click="view = 'preview'" class="ein-btn ein-btn-secondary py-1.5">Preview &amp; PDF</button>
+        </div>
+      </div>
+
+      <!-- Live Summary Strip (Completion vs Condition) -->
+      <div class="grid grid-cols-2 sm:grid-cols-6 gap-2.5 text-xs">
+        <div class="ein-card p-3 text-center">
+          <span class="text-slate-500 block">Completion</span>
+          <span class="text-lg font-semibold text-sky-700 tabular-nums" x-text="liveSummary().completionPct + '%'"></span>
+        </div>
+        <div class="ein-card p-3 text-center">
+          <span class="text-slate-500 block">Passed</span>
+          <span class="text-lg font-semibold text-emerald-700 tabular-nums" x-text="liveSummary().passed"></span>
+        </div>
+        <div class="ein-card p-3 text-center">
+          <span class="text-slate-500 block">Minor Issue</span>
+          <span class="text-lg font-semibold text-amber-700 tabular-nums" x-text="liveSummary().minor"></span>
+        </div>
+        <div class="ein-card p-3 text-center">
+          <span class="text-slate-500 block">Major Issue</span>
+          <span class="text-lg font-semibold text-rose-700 tabular-nums" x-text="liveSummary().major"></span>
+        </div>
+        <div class="ein-card p-3 text-center">
+          <span class="text-slate-500 block">N/A</span>
+          <span class="text-lg font-semibold text-slate-600 tabular-nums" x-text="liveSummary().na"></span>
+        </div>
+        <div class="ein-card p-3 text-center">
+          <span class="text-slate-500 block">Not Inspected</span>
+          <span class="text-lg font-semibold text-slate-500 tabular-nums" x-text="liveSummary().notInspected"></span>
+        </div>
+      </div>
+
+      <!-- Category Sidebar + Items -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <!-- 12 Categories Nav -->
+        <div class="lg:col-span-4 space-y-1.5">
+          <div class="ein-card p-3 space-y-1">
+            <p class="text-xs font-semibold text-slate-900 px-2 pb-1">12 Inspection Categories (150 Points)</p>
+            <template x-for="cat in categoriesList()" :key="cat.key">
+              <button
+                type="button"
+                @click="activeCategoryKey = cat.key"
+                :class="activeCategoryKey === cat.key ? 'bg-slate-900 text-white' : 'hover:bg-slate-100 text-slate-700'"
+                class="w-full text-left px-3 py-2 rounded-lg text-xs flex items-center justify-between gap-2 transition-colors"
+              >
+                <span class="truncate" x-text="cat.name"></span>
+                <span class="tabular-nums opacity-80 shrink-0" x-text="cat.done + '/' + cat.total"></span>
+              </button>
+            </template>
+          </div>
+
+          <div class="ein-card p-4 space-y-2 text-xs" x-show="canEditActive()">
+            <label class="block font-semibold text-slate-900">General Inspector Comments</label>
+            <textarea x-model="activeInspection.notes" rows="4" class="ein-input text-xs" placeholder="Overall observations, test drive notes..."></textarea>
+          </div>
+        </div>
+
+        <!-- Checklist Items for Selected Category -->
+        <div class="lg:col-span-8 ein-card p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 pb-3">
+            <div>
+              <h3 class="text-sm font-semibold text-slate-900" x-text="activeCategoryName()"></h3>
+              <p class="text-[11px] text-slate-500">Uninspected items remain "Not Inspected" until explicitly evaluated.</p>
+            </div>
+            <div class="flex items-center gap-2 text-xs">
+              <input type="text" x-model="itemSearch" placeholder="Search item..." class="ein-input py-1 text-xs w-40" />
+            </div>
+          </div>
+
+          <div class="space-y-3 max-h-[65vh] overflow-y-auto pr-1">
+            <template x-for="item in currentCategoryItems()" :key="item.itemId">
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70 space-y-2 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="font-mono text-[11px] text-slate-500" x-text="item.code"></span>
+                    <span class="font-medium text-slate-900" x-text="item.name"></span>
+                    <span x-show="item.isCritical" class="ein-badge text-[10px] bg-slate-900/5">Key Item</span>
+                  </div>
+                  <select
+                    x-model="item.status"
+                    :disabled="!canEditActive()"
+                    class="ein-input py-1 text-xs w-36"
+                    :class="itemStatusClass(item.status)"
+                  >
+                    <option value="Not Inspected">Not Inspected</option>
+                    <option value="Passed">Passed</option>
+                    <option value="Minor Issue">Minor Issue</option>
+                    <option value="Major Issue">Major Issue</option>
+                    <option value="Not Applicable">Not Applicable</option>
+                  </select>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    x-model="item.notes"
+                    :disabled="!canEditActive()"
+                    placeholder="Inspector comment (optional)..."
+                    class="ein-input py-1 text-xs sm:col-span-2"
+                  />
+                  <input
+                    type="text"
+                    x-model="item.imageUrl"
+                    :disabled="!canEditActive()"
+                    placeholder="Image URL (optional)"
+                    class="ein-input py-1 text-xs"
+                  />
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 4: REPORT PREVIEW, VEHICLE HISTORY & PDF EXPORT                  -->
+    <!-- ===================================================================== -->
+    <div x-show="view === 'preview' && activeInspection" x-cloak class="space-y-6">
+      <div class="ein-card p-6 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <span class="ein-badge ein-badge-ok mb-1">Standardized Vehicle Condition &amp; History Report</span>
+          <h2 class="text-lg font-semibold text-slate-900" x-text="activeInspection?.vehicleLabel"></h2>
+          <p class="text-xs text-slate-500 mt-0.5" x-text="'Ref: ' + activeInspection?.referenceCode + ' · Inspected: ' + window.msFmt.date(activeInspection?.inspectionDate) + ' · Inspector: ' + activeInspection?.inspectorName"></p>
+        </div>
+        <div class="flex flex-wrap gap-2 text-xs">
+          <button type="button" x-show="$store.auth.user" @click="generateReportSnapshot()" :disabled="generatingReport" class="ein-btn ein-btn-secondary py-2">
+            <span x-text="generatingReport ? 'Saving Snapshot...' : 'Generate Versioned Report'"></span>
+          </button>
+          <a :href="'/api/digital-inspections/export-pdf?inspectionId=' + activeInspection?._id" target="_blank" class="ein-btn ein-btn-primary py-2">
+            Download PDF Report
+          </a>
+        </div>
+      </div>
+
+      <!-- Summary & Assessment Distinction -->
+      <div class="ein-card p-6 space-y-4">
+        <h3 class="text-sm font-semibold text-slate-900">Inspection Completion vs. Condition Assessment</h3>
+        <div class="grid grid-cols-2 sm:grid-cols-6 gap-3 text-xs">
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70"><span class="text-slate-500 block">Total Points</span><strong class="text-base tabular-nums" x-text="activeInspection?.summary?.totalPoints"></strong></div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70"><span class="text-slate-500 block">Completion</span><strong class="text-base text-sky-700 tabular-nums" x-text="(activeInspection?.summary?.completionPercentage ?? 0) + '%'"></strong></div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70"><span class="text-slate-500 block">Passed</span><strong class="text-base text-emerald-700 tabular-nums" x-text="activeInspection?.summary?.passedPoints"></strong></div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70"><span class="text-slate-500 block">Minor Issues</span><strong class="text-base text-amber-700 tabular-nums" x-text="activeInspection?.summary?.minorIssues"></strong></div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70"><span class="text-slate-500 block">Major Issues</span><strong class="text-base text-rose-700 tabular-nums" x-text="activeInspection?.summary?.majorIssues"></strong></div>
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70"><span class="text-slate-500 block">Not Inspected</span><strong class="text-base text-slate-500 tabular-nums" x-text="activeInspection?.summary?.notInspectedPoints"></strong></div>
+        </div>
+        <p class="text-xs text-slate-700" x-text="activeInspection?.summary?.conditionObservation"></p>
+        <p class="text-[11px] text-slate-500 italic" x-text="activeInspection?.summary?.assessmentNotice"></p>
+      </div>
+
+      <!-- Category Breakdown Table -->
+      <div class="ein-card p-6 overflow-x-auto">
+        <h3 class="text-sm font-semibold text-slate-900 mb-3">Category-Wise Breakdown (12 Categories)</h3>
+        <table class="w-full text-xs text-left">
+          <thead>
+            <tr class="border-b border-slate-200 text-slate-500">
+              <th class="py-2 pr-3">Category</th>
+              <th class="py-2 px-2 text-right">Total</th>
+              <th class="py-2 px-2 text-right">Passed</th>
+              <th class="py-2 px-2 text-right">Minor</th>
+              <th class="py-2 px-2 text-right">Major</th>
+              <th class="py-2 px-2 text-right">N/A</th>
+              <th class="py-2 px-2 text-right">Not Insp.</th>
+              <th class="py-2 pl-2 text-right">Done %</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200/60 tabular-nums">
+            <template x-for="c in (activeInspection?.summary?.categoryBreakdown || [])" :key="c.categoryKey">
+              <tr>
+                <td class="py-2 pr-3 font-medium text-slate-900" x-text="c.category"></td>
+                <td class="py-2 px-2 text-right" x-text="c.total"></td>
+                <td class="py-2 px-2 text-right text-emerald-700" x-text="c.passed"></td>
+                <td class="py-2 px-2 text-right text-amber-700" x-text="c.minorIssue"></td>
+                <td class="py-2 px-2 text-right text-rose-700" x-text="c.majorIssue"></td>
+                <td class="py-2 px-2 text-right text-slate-500" x-text="c.notApplicable"></td>
+                <td class="py-2 px-2 text-right text-slate-500" x-text="c.notInspected"></td>
+                <td class="py-2 pl-2 text-right font-semibold" x-text="c.completionPct + '%'"></td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Critical Findings -->
+      <div class="ein-card p-6 space-y-3">
+        <h3 class="text-sm font-semibold text-slate-900">Critical Findings &amp; Major Issues</h3>
+        <div x-show="(activeInspection?.summary?.criticalFindings || []).length === 0" class="text-xs text-emerald-700">
+          No critical or major issues recorded among evaluated items.
+        </div>
+        <div class="space-y-2">
+          <template x-for="f in (activeInspection?.summary?.criticalFindings || [])" :key="f.itemId">
+            <div class="p-3 rounded-xl bg-rose-50/70 border border-rose-200/70 text-xs">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold text-rose-900" x-text="'[' + f.code + '] ' + f.name"></span>
+                <span class="ein-badge" :class="f.status === 'Major Issue' ? 'ein-badge-err' : 'ein-badge-warn'" x-text="f.status"></span>
+              </div>
+              <p class="text-slate-600 mt-1" x-text="f.category + ' · ' + f.notes"></p>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- Integrated Vehicle History -->
+      <div class="ein-card p-6 space-y-5" x-show="activeHistory">
+        <h3 class="text-sm font-semibold text-slate-900">Integrated MotoSheba Vehicle History</h3>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <!-- Garage Service History -->
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/70 space-y-2">
+            <h4 class="font-semibold text-slate-900">Garage Service &amp; Parts History</h4>
+            <p x-show="activeHistory?.garageServiceNotice" class="text-slate-500 italic" x-text="activeHistory?.garageServiceNotice"></p>
+            <template x-for="s in (activeHistory?.garageServiceHistory || [])" :key="s.id">
+              <div class="border-t border-slate-200/70 pt-2">
+                <p class="font-medium text-slate-900" x-text="window.msFmt.date(s.date) + ' — ' + s.workCompleted"></p>
+                <p class="text-slate-600" x-text="s.garageName + (s.partsUsed ? ' · Parts: ' + s.partsUsed : '') + (s.invoiceTotal ? ' · ' + window.msFmt.bdt(s.invoiceTotal) : '')"></p>
+              </div>
+            </template>
+          </div>
+
+          <!-- Document Verification Milestones -->
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/70 space-y-2">
+            <h4 class="font-semibold text-slate-900">Document Verification Milestones</h4>
+            <p x-show="activeHistory?.documentVerificationNotice" class="text-slate-500 italic" x-text="activeHistory?.documentVerificationNotice"></p>
+            <template x-for="(m, idx) in (activeHistory?.documentVerificationMilestones || [])" :key="idx">
+              <div class="border-t border-slate-200/70 pt-2">
+                <p class="font-medium text-slate-900" x-text="m.documentType + ' (' + m.status + ')'"></p>
+                <p class="text-slate-600" x-text="m.source + ' · ' + window.msFmt.date(m.date)"></p>
+              </div>
+            </template>
+          </div>
+
+          <!-- Previous Inspections -->
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/70 space-y-2">
+            <h4 class="font-semibold text-slate-900">Previous Inspection Records</h4>
+            <p x-show="activeHistory?.previousInspectionsNotice" class="text-slate-500 italic" x-text="activeHistory?.previousInspectionsNotice"></p>
+            <template x-for="p in (activeHistory?.previousInspections || [])" :key="p.id">
+              <div class="border-t border-slate-200/70 pt-2">
+                <p class="font-medium text-slate-900" x-text="window.msFmt.date(p.date) + ' — ' + p.type"></p>
+                <p class="text-slate-600" x-text="p.inspectorName + (p.completionPercentage != null ? ' · ' + p.completionPercentage + '% complete' : (p.legacyScore != null ? ' · Score ' + p.legacyScore + '/100' : ''))"></p>
+              </div>
+            </template>
+          </div>
+
+          <!-- Mileage History -->
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/70 space-y-2">
+            <h4 class="font-semibold text-slate-900">Recorded Mileage History</h4>
+            <p x-show="activeHistory?.mileageHistoryNotice" class="text-slate-500 italic" x-text="activeHistory?.mileageHistoryNotice"></p>
+            <template x-for="(ml, idx) in (activeHistory?.mileageHistory || [])" :key="idx">
+              <div class="border-t border-slate-200/70 pt-2 flex justify-between">
+                <span class="text-slate-600" x-text="window.msFmt.date(ml.date) + ' (' + ml.source + ')'"></span>
+                <strong class="tabular-nums text-slate-900" x-text="Number(ml.mileageKm || 0).toLocaleString() + ' km'"></strong>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- Generated Versioned Reports -->
+        <div class="pt-4 border-t border-slate-200/70 text-xs" x-show="activeReports.length > 0">
+          <h4 class="font-semibold text-slate-900 mb-2">Generated Report Snapshots</h4>
+          <div class="space-y-1.5">
+            <template x-for="rep in activeReports" :key="rep.reportId">
+              <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200/70">
+                <span class="font-mono text-slate-800" x-text="rep.reportId + ' (v' + rep.reportVersion + ') · ' + window.msFmt.datetime(rep.generatedAt)"></span>
+                <a :href="'/api/digital-inspections/export-pdf?reportId=' + rep.reportId" target="_blank" class="ein-btn ein-btn-secondary py-1 text-[11px]">Download PDF</a>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VIEW 5: COMPARE HISTORICAL INSPECTIONS                                -->
+    <!-- ===================================================================== -->
+    <div x-show="view === 'compare'" x-cloak class="ein-card p-6 space-y-4">
+      <div>
+        <h2 class="text-base font-semibold text-slate-900">Compare Historical Inspection Reports</h2>
+        <p class="text-xs text-slate-500">Select two inspection records to compare mileage changes and item-level condition differences.</p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+        <select x-model="compareA" class="ein-input">
+          <option value="">-- First Inspection --</option>
+          <template x-for="ins in inspections" :key="ins._id">
+            <option :value="ins._id" x-text="ins.referenceCode + ' · ' + ins.vehicleLabel + ' (' + window.msFmt.date(ins.inspectionDate) + ')'"></option>
+          </template>
+        </select>
+        <select x-model="compareB" class="ein-input">
+          <option value="">-- Second Inspection --</option>
+          <template x-for="ins in inspections" :key="ins._id">
+            <option :value="ins._id" x-text="ins.referenceCode + ' · ' + ins.vehicleLabel + ' (' + window.msFmt.date(ins.inspectionDate) + ')'"></option>
+          </template>
+        </select>
+        <button type="button" @click="runComparison()" class="ein-btn ein-btn-primary text-xs">Compare Selected</button>
+      </div>
+
+      <template x-if="comparison">
+        <div class="space-y-4 pt-3 border-t border-slate-200/70 text-xs">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+              <p class="text-slate-500">Earlier Inspection</p>
+              <p class="font-semibold text-slate-900" x-text="comparison.older.referenceCode + ' (' + window.msFmt.date(comparison.older.inspectionDate) + ')'"></p>
+              <p class="text-slate-600 mt-1" x-text="'Completion: ' + comparison.older.summary.completionPercentage + '% · Major: ' + comparison.older.summary.majorIssues + ' · Minor: ' + comparison.older.summary.minorIssues"></p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+              <p class="text-slate-500">Later Inspection</p>
+              <p class="font-semibold text-slate-900" x-text="comparison.newer.referenceCode + ' (' + window.msFmt.date(comparison.newer.inspectionDate) + ')'"></p>
+              <p class="text-slate-600 mt-1" x-text="'Completion: ' + comparison.newer.summary.completionPercentage + '% · Major: ' + comparison.newer.summary.majorIssues + ' · Minor: ' + comparison.newer.summary.minorIssues"></p>
+            </div>
+            <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+              <p class="text-slate-500">Delta Summary</p>
+              <p class="font-semibold text-slate-900" x-text="comparison.totalChangedItems + ' checklist item(s) changed'"></p>
+              <p class="text-slate-600 mt-1" x-text="comparison.mileageDeltaKm != null ? ('Mileage delta: ' + comparison.mileageDeltaKm.toLocaleString() + ' km') : 'Mileage delta unavailable'"></p>
+            </div>
+          </div>
+
+          <div x-show="comparison.changes.length === 0" class="p-4 rounded-xl bg-emerald-50 text-emerald-800">
+            No status differences detected across all 150 checklist items.
+          </div>
+
+          <div x-show="comparison.changes.length > 0" class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead>
+                <tr class="border-b border-slate-200 text-slate-500">
+                  <th class="py-2 pr-3">Item</th>
+                  <th class="py-2 px-3">Category</th>
+                  <th class="py-2 px-3">Earlier Status</th>
+                  <th class="py-2 px-3">Later Status</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200/60">
+                <template x-for="ch in comparison.changes" :key="ch.itemId">
+                  <tr>
+                    <td class="py-2 pr-3 font-medium text-slate-900" x-text="'[' + ch.itemId + '] ' + ch.name"></td>
+                    <td class="py-2 px-3 text-slate-600" x-text="ch.category"></td>
+                    <td class="py-2 px-3" x-text="ch.previousStatus"></td>
+                    <td class="py-2 px-3 font-semibold" x-text="ch.currentStatus"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </template>
+    </div>
+  </section>
+
+  <script is:inline>
+    function digitalInspectionApp() {
+      return {
+        view: 'list',
+        loadingList: false,
+        creating: false,
+        saving: false,
+        generatingReport: false,
+        msg: '',
+        err: '',
+        statusFilter: '',
+        inspections: [],
+        vehicles: [],
+        activeInspection: null,
+        activeVehicle: null,
+        activeHistory: null,
+        activeReports: [],
+        activeCategoryKey: 'exterior_body_paint',
+        itemSearch: '',
+        createForm: {
+          vehicleId: '',
+          inspectionDate: new Date().toISOString().split('T')[0],
+          mileageKm: 15000,
+          inspectorName: '',
+          notes: '',
+          supportingImages: [],
+        },
+        compareA: '',
+        compareB: '',
+        comparison: null,
+
+        async init() {
+          const qs = new URLSearchParams(window.location.search);
+          const idParam = qs.get('id');
+          const vehicleIdParam = qs.get('vehicleId');
+
+          await this.loadList(vehicleIdParam);
+
+          try {
+            const v = await window.msApi.get('/api/vehicles?all=true');
+            this.vehicles = v.items || [];
+            if (this.vehicles.length > 0 && !this.createForm.vehicleId) {
+              this.createForm.vehicleId = this.vehicles[0]._id;
+              this.createForm.mileageKm = this.vehicles[0].mileageKm || 0;
+            }
+          } catch {}
+
+          if (idParam) {
+            await this.openInspection(idParam, 'preview');
+          }
+        },
+
+        async loadList(vehicleId = null) {
+          this.loadingList = true;
+          this.err = '';
+          try {
+            const params = new URLSearchParams();
+            if (this.statusFilter) params.set('status', this.statusFilter);
+            if (vehicleId) params.set('vehicleId', vehicleId);
+            const q = params.toString() ? '?' + params.toString() : '';
+            const d = await window.msApi.get('/api/digital-inspections' + q);
+            this.inspections = d.items || [];
+          } catch (e) {
+            this.inspections = [];
+          }
+          this.loadingList = false;
+        },
+
+        handleCreateImage(ev) {
+          const file = ev.target.files && ev.target.files[0];
+          if (!file) return;
+          if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+            this.err = 'Only JPEG, PNG, or WebP images are allowed.';
+            return;
+          }
+          if (file.size > 250 * 1024) {
+            this.err = 'Please select an image smaller than 250 KB.';
+            return;
+          }
+          const reader = new FileReader();
+          reader.onload = () => {
+            this.createForm.supportingImages = [reader.result];
+            this.err = '';
+          };
+          reader.readAsDataURL(file);
+        },
+
+        async createInspection() {
+          this.creating = true; this.err = ''; this.msg = '';
+          try {
+            const d = await window.msApi.post('/api/digital-inspections', this.createForm);
+            this.msg = '150-point inspection draft created. All items initialized as Not Inspected.';
+            await this.openInspection(d.item._id, 'checklist');
+            await this.loadList();
+          } catch (e) { this.err = e.message; }
+          this.creating = false;
+        },
+
+        async openInspection(id, targetView = 'checklist') {
+          this.err = ''; this.msg = '';
+          try {
+            const d = await window.msApi.get('/api/digital-inspections/' + id);
+            this.activeInspection = d.inspection;
+            this.activeVehicle = d.vehicle;
+            this.activeHistory = d.history;
+            this.activeReports = d.reports || [];
+            this.view = targetView;
+          } catch (e) { this.err = e.message; }
+        },
+
+        canEditActive() {
+          const u = Alpine.store('auth')?.user;
+          return Boolean(
+            u &&
+            ['garage', 'admin'].includes(u.role) &&
+            this.activeInspection &&
+            this.activeInspection.status !== 'submitted'
+          );
+        },
+
+        categoriesList() {
+          const responses = this.activeInspection?.responses || [];
+          const map = new Map();
+          for (const r of responses) {
+            if (!map.has(r.categoryKey)) {
+              map.set(r.categoryKey, { key: r.categoryKey, name: r.category, total: 0, done: 0 });
+            }
+            const c = map.get(r.categoryKey);
+            c.total += 1;
+            if (r.status && r.status !== 'Not Inspected') c.done += 1;
+          }
+          return Array.from(map.values());
+        },
+
+        activeCategoryName() {
+          const found = this.categoriesList().find((c) => c.key === this.activeCategoryKey);
+          return found ? found.name : 'Checklist';
+        },
+
+        currentCategoryItems() {
+          const responses = this.activeInspection?.responses || [];
+          const q = this.itemSearch.trim().toLowerCase();
+          return responses.filter((r) => {
+            if (r.categoryKey !== this.activeCategoryKey) return false;
+            if (!q) return true;
+            return r.name.toLowerCase().includes(q) || r.code.toLowerCase().includes(q);
+          });
+        },
+
+        liveSummary() {
+          const responses = this.activeInspection?.responses || [];
+          let passed = 0, minor = 0, major = 0, na = 0, notInspected = 0;
+          for (const r of responses) {
+            if (r.status === 'Passed') passed++;
+            else if (r.status === 'Minor Issue') minor++;
+            else if (r.status === 'Major Issue') major++;
+            else if (r.status === 'Not Applicable') na++;
+            else notInspected++;
+          }
+          const total = responses.length || 150;
+          const done = passed + minor + major + na;
+          return {
+            passed, minor, major, na, notInspected,
+            completionPct: ((done / total) * 100).toFixed(1),
+          };
+        },
+
+        itemStatusClass(status) {
+          if (status === 'Passed') return 'border-emerald-300 bg-emerald-50/70 text-emerald-900';
+          if (status === 'Minor Issue') return 'border-amber-300 bg-amber-50/70 text-amber-900';
+          if (status === 'Major Issue') return 'border-rose-300 bg-rose-50/70 text-rose-900';
+          return '';
+        },
+
+        async saveChecklist(submitFinal = false) {
+          if (!this.activeInspection) return;
+          if (submitFinal && !confirm('Submitting locks this inspection report against further edits. Continue?')) return;
+          this.saving = true; this.err = ''; this.msg = '';
+          try {
+            const payload = {
+              notes: this.activeInspection.notes,
+              mileageKm: this.activeInspection.mileageKm,
+              responses: this.activeInspection.responses.map((r) => ({
+                itemId: r.itemId,
+                status: r.status,
+                notes: r.notes,
+                imageUrl: r.imageUrl,
+              })),
+              submit: submitFinal,
+            };
+            const d = await window.msApi.patch('/api/digital-inspections/' + this.activeInspection._id, payload);
+            this.activeInspection = d.item;
+            this.msg = submitFinal
+              ? 'Inspection submitted and locked! You can now preview or download the PDF report.'
+              : 'Draft inspection progress saved.';
+            if (submitFinal) {
+              await this.openInspection(d.item._id, 'preview');
+            }
+          } catch (e) { this.err = e.message; }
+          this.saving = false;
+        },
+
+        async generateReportSnapshot() {
+          if (!this.activeInspection) return;
+          this.generatingReport = true; this.err = ''; this.msg = '';
+          try {
+            const d = await window.msApi.post('/api/digital-inspections/reports', {
+              inspectionId: this.activeInspection._id,
+            });
+            this.msg = 'Versioned report ' + d.report.reportId + ' generated.';
+            await this.openInspection(this.activeInspection._id, 'preview');
+          } catch (e) { this.err = e.message; }
+          this.generatingReport = false;
+        },
+
+        async runComparison() {
+          this.err = ''; this.comparison = null;
+          if (!this.compareA || !this.compareB || this.compareA === this.compareB) {
+            this.err = 'Please select two distinct inspection records to compare.';
+            return;
+          }
+          try {
+            const d = await window.msApi.get('/api/digital-inspections/reports?compareIds=' + encodeURIComponent(this.compareA + ',' + this.compareB));
+            this.comparison = d.comparison;
+          } catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

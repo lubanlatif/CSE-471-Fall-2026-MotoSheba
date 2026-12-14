@@ -31,7 +31,8 @@ module.exports = async function handler(req, res) {
     }
 
     const vid = String(vehicle._id);
-    const [verifiedRecords, inspectionList] = await Promise.all([
+    const digitalInspectionsCol = await col('digitalInspections');
+    const [verifiedRecords, inspectionList, digitalInspectionList] = await Promise.all([
       serviceRecords
         .find(
           { vehicleId: vid, provenanceStatus: 'verified' },
@@ -45,6 +46,14 @@ module.exports = async function handler(req, res) {
           { projection: { _id: 1, score: 1, summary: 1, checklistItems: 1, inspectionDate: 1 } }
         )
         .sort({ inspectionDate: -1 })
+        .toArray(),
+      digitalInspectionsCol
+        .find(
+          { vehicleId: vid, status: 'submitted' },
+          { projection: { _id: 1, referenceCode: 1, inspectionDate: 1, inspectorName: 1, mileageKm: 1, summary: 1 } }
+        )
+        .sort({ inspectionDate: -1 })
+        .limit(10)
         .toArray(),
     ]);
 
@@ -70,6 +79,7 @@ module.exports = async function handler(req, res) {
       vehicle: sanitizedVehicle,
       serviceRecords: verifiedRecords,
       inspections: inspectionList,
+      digitalInspections: digitalInspectionList,
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });

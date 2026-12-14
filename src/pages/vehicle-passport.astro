@@ -69,6 +69,29 @@ import AppLayout from '../layouts/AppLayout.astro';
             </ol>
           </div>
 
+          <!-- 150-Point Digital Inspection Reports -->
+          <div class="ein-card p-6" x-show="(pub?.digitalInspections || []).length > 0">
+            <h2 class="text-sm font-semibold text-slate-900 mb-4">150-Point Digital Inspection Reports</h2>
+            <div class="space-y-3">
+              <template x-for="di in (pub?.digitalInspections || [])" :key="di._id">
+                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/70 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="font-semibold text-slate-900 font-mono" x-text="di.referenceCode"></span>
+                      <span class="ein-badge ein-badge-ok" x-text="(di.summary?.completionPercentage ?? 0) + '% Complete'"></span>
+                      <span class="text-slate-500" x-text="window.msFmt.date(di.inspectionDate)"></span>
+                    </div>
+                    <p class="text-slate-600 mt-1" x-text="'Passed: ' + (di.summary?.passedPoints ?? 0) + ' · Minor: ' + (di.summary?.minorIssues ?? 0) + ' · Major: ' + (di.summary?.majorIssues ?? 0) + ' · Not Inspected: ' + (di.summary?.notInspectedPoints ?? 0)"></p>
+                  </div>
+                  <div class="flex gap-2">
+                    <a :href="'/digital-inspection?id=' + di._id" class="ein-btn ein-btn-secondary py-1 text-xs">View Report</a>
+                    <a :href="'/api/digital-inspections/export-pdf?inspectionId=' + di._id" target="_blank" class="ein-btn ein-btn-primary py-1 text-xs">Download PDF</a>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+
           <!-- Inspection Reports -->
           <div class="ein-card p-6" x-show="(pub?.inspections || []).length > 0">
             <h2 class="text-sm font-semibold text-slate-900 mb-4">Official Condition Inspections</h2>

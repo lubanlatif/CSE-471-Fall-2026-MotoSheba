@@ -1,0 +1,252 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Garage Business Financing & Invoicing" description="Apply for garage equipment financing and working capital backed by verified MotoSheba platform transaction history and invoice verification." active="financing" robots="noindex,nofollow">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="garageFinancing()" x-init="load()">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Garage Business Financing &amp; Invoicing</h1>
+        <p class="text-sm text-slate-500">Equipment financing and working capital for registered garages, supported by verified platform revenue evidence and independent invoice verification.</p>
+      </div>
+      <a href="/workshop-portal" class="ein-btn ein-btn-secondary text-xs">Back to Workshop Portal</a>
+    </div>
+
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+
+    <!-- Verified Platform Business Activity Evidence -->
+    <div x-show="evidence" x-cloak class="ein-card p-5 mb-6 bg-emerald-50/40 border-emerald-200/80">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <span class="ein-badge ein-badge-ok">Platform-Verified Business Activity Evidence</span>
+          <h2 class="text-sm font-semibold text-slate-900 mt-1" x-text="evidenceGarage?.name || 'Registered Garage'"></h2>
+        </div>
+        <span class="text-xs text-slate-500">Auto-attached to financing applications</span>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+        <div class="p-3 rounded-xl bg-white border border-slate-200/70">
+          <p class="text-slate-500">Repair Orders</p>
+          <p class="text-lg font-semibold text-slate-900" x-text="evidence?.metrics?.totalRepairOrders || 0"></p>
+        </div>
+        <div class="p-3 rounded-xl bg-white border border-slate-200/70">
+          <p class="text-slate-500">Paid Invoices</p>
+          <p class="text-lg font-semibold text-slate-900" x-text="evidence?.metrics?.paidInvoicesCount || 0"></p>
+        </div>
+        <div class="p-3 rounded-xl bg-white border border-slate-200/70">
+          <p class="text-slate-500">Verified Service Records</p>
+          <p class="text-lg font-semibold text-slate-900" x-text="evidence?.metrics?.verifiedServiceRecordsCount || 0"></p>
+        </div>
+        <div class="p-3 rounded-xl bg-white border border-slate-200/70">
+          <p class="text-slate-500">Verified Platform Volume</p>
+          <p class="text-lg font-semibold text-emerald-700 tabular-nums" x-text="window.msFmt.bdt(evidence?.metrics?.combinedVerifiedRevenueBdt || 0)"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Application Form (Garage / Admin) -->
+      <form @submit.prevent="submitApp(false)" class="ein-card p-5 space-y-3.5 h-fit" x-show="['garage','admin'].includes($store.auth.user?.role)" x-cloak>
+        <h2 class="text-base font-semibold text-slate-900">New Financing Application</h2>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Financing Type</label>
+          <select x-model="form.financingType" class="ein-input text-xs">
+            <option value="equipment_financing">Equipment Financing (Lifts, OBD-II, Paint Booth)</option>
+            <option value="working_capital">Working Capital (Parts Inventory &amp; Ops)</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Requested Amount (৳)</label>
+            <input type="number" min="50000" x-model.number="form.requestedAmount" required class="ein-input text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Tenure (Months)</label>
+            <input type="number" min="6" max="60" x-model.number="form.tenureMonths" required class="ein-input text-xs" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Trade License #</label>
+            <input type="text" x-model="form.tradeLicenseNo" required placeholder="TRAD/DSCC/..." class="ein-input text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">TIN Number</label>
+            <input type="text" x-model="form.tinNumber" placeholder="12-digit TIN" class="ein-input text-xs" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Application Purpose</label>
+          <textarea x-model="form.purpose" rows="2" required placeholder="Explain equipment or working capital use..." class="ein-input text-xs"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Attach Supplier Invoice / Trade Doc (PDF/JPG/PNG, max 5MB)</label>
+          <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" @change="onFileSelect($event)" class="text-xs text-slate-600 w-full" />
+          <p class="text-[10px] text-amber-700 mt-1">Uploaded documents are marked "Pending Verification" until independently reviewed.</p>
+        </div>
+        <div class="flex gap-2 pt-1">
+          <button type="button" @click="submitApp(true)" :disabled="submitting" class="ein-btn ein-btn-secondary text-xs flex-1">Save Draft</button>
+          <button type="submit" :disabled="submitting" class="ein-btn ein-btn-primary text-xs flex-1">Submit Application</button>
+        </div>
+      </form>
+
+      <!-- Applications List & Reviewer Panel -->
+      <div class="lg:col-span-2 space-y-4">
+        <div x-show="loading" class="ein-card p-8 text-center text-xs text-slate-500">Loading financing applications...</div>
+        <div x-show="!loading && items.length === 0" x-cloak class="ein-card p-8 text-center text-xs text-slate-500">No garage financing applications yet.</div>
+
+        <template x-for="app in items" :key="app._id">
+          <div class="ein-card p-5 space-y-3">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <span class="font-mono text-xs text-slate-500" x-text="app.applicationRef"></span>
+                <h3 class="text-base font-semibold text-slate-900" x-text="app.garageName + ' — ' + window.msFmt.bdt(app.requestedAmount)"></h3>
+                <p class="text-xs text-slate-500 capitalize" x-text="app.financingType.replace('_',' ') + ' · ' + app.tenureMonths + ' months · Trade License: ' + (app.businessInfo?.tradeLicenseNo || 'N/A')"></p>
+              </div>
+              <span class="ein-badge" :class="['Approved','Disbursed'].includes(app.status) ? 'ein-badge-ok' : (app.status === 'Rejected' ? 'ein-badge-err' : 'ein-badge-warn')" x-text="app.status"></span>
+            </div>
+
+            <p class="text-xs text-slate-700" x-text="app.purpose"></p>
+
+            <div class="flex flex-wrap gap-3 text-[11px] text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200/70">
+              <span>Docs: <strong x-text="app.invoiceVerificationSummary?.totalUploaded || 0"></strong></span>
+              <span class="text-emerald-700">Verified: <strong x-text="app.invoiceVerificationSummary?.verifiedCount || 0"></strong></span>
+              <span class="text-amber-700">Pending: <strong x-text="app.invoiceVerificationSummary?.pendingCount || 0"></strong></span>
+              <span>Verified Platform Revenue: <strong x-text="window.msFmt.bdt(app.platformActivityEvidence?.metrics?.combinedVerifiedRevenueBdt || 0)"></strong></span>
+            </div>
+
+            <p x-show="app.reviewerRemarks" class="text-xs text-slate-700 bg-amber-50/70 p-2.5 rounded-lg border border-amber-200/70">
+              <strong>Reviewer Remarks:</strong> <span x-text="app.reviewerRemarks"></span>
+            </p>
+
+            <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/70">
+              <button type="button" @click="inspectApp(app._id)" class="ein-btn ein-btn-secondary text-xs py-1">Inspect Docs &amp; History</button>
+              <button type="button" x-show="['Draft','Additional Information Required'].includes(app.status) && app.applicantId === $store.auth.user?.id" @click="submitDraft(app._id)" class="ein-btn ein-btn-primary text-xs py-1">Submit Now</button>
+            </div>
+
+            <!-- Expanded Detail & Reviewer Invoice Verification -->
+            <div x-show="selected?._id === app._id" x-cloak class="mt-3 pt-3 border-t border-slate-200 space-y-4">
+              <div>
+                <h4 class="text-xs font-semibold text-slate-900 mb-2">Attached Invoices &amp; Supporting Documents</h4>
+                <div x-show="selectedDocs.length === 0" class="text-xs text-slate-500">No documents attached yet.</div>
+                <div class="space-y-2">
+                  <template x-for="d in selectedDocs" :key="d._id">
+                    <div class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-slate-50 border border-slate-200/70 text-xs">
+                      <div>
+                        <span class="font-medium text-slate-900" x-text="d.fileName"></span>
+                        <span class="text-slate-500 ml-1" x-text="'(' + Math.round((d.sizeBytes || 0)/1024) + ' KB)'"></span>
+                      </div>
+                      <div class="flex items-center gap-2">
+                        <span class="ein-badge text-[10px]" :class="d.verificationStatus === 'verified' ? 'ein-badge-ok' : (d.verificationStatus === 'rejected' ? 'ein-badge-err' : 'ein-badge-warn')" x-text="d.verificationStatus.replace('_',' ')"></span>
+                        <template x-if="['admin','provider'].includes($store.auth.user?.role)">
+                          <div class="flex gap-1">
+                            <button type="button" @click="verifyDoc(app._id, d._id, 'verified')" class="ein-btn ein-btn-primary text-[10px] py-0.5 px-2">Verify</button>
+                            <button type="button" @click="verifyDoc(app._id, d._id, 'rejected')" class="ein-btn ein-btn-ghost text-[10px] py-0.5 px-2 text-red-700">Reject</button>
+                          </div>
+                        </template>
+                      </div>
+                    </div>
+                  </template>
+                </div>
+              </div>
+
+              <!-- Reviewer Status Transition -->
+              <form x-show="['admin','provider'].includes($store.auth.user?.role)" @submit.prevent="reviewStatus(app._id)" class="grid grid-cols-1 sm:grid-cols-4 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
+                <select x-model="reviewForm.status" class="ein-input text-xs">
+                  <template x-for="st in statuses" :key="st"><option :value="st" x-text="st"></option></template>
+                </select>
+                <input type="text" x-model="reviewForm.remarks" placeholder="Reviewer remarks..." class="ein-input text-xs sm:col-span-2" />
+                <button type="submit" class="ein-btn ein-btn-primary text-xs">Update Status</button>
+              </form>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    function garageFinancing() {
+      return {
+        loading: true,
+        submitting: false,
+        err: '',
+        msg: '',
+        statuses: [],
+        items: [],
+        evidence: null,
+        evidenceGarage: null,
+        selected: null,
+        selectedDocs: [],
+        pendingDoc: null,
+        form: { financingType: 'equipment_financing', requestedAmount: 500000, tenureMonths: 24, tradeLicenseNo: 'TRAD/DSCC/2026-8812', tinNumber: '', purpose: '' },
+        reviewForm: { status: 'Under Review', remarks: '' },
+        async load() {
+          this.loading = true; this.err = '';
+          try {
+            const d = await window.msApi.get('/api/garage-financing');
+            this.items = d.items || [];
+            this.statuses = d.statuses || [];
+            try {
+              const ev = await window.msApi.get('/api/garage-financing/evidence');
+              this.evidence = ev.evidence;
+              this.evidenceGarage = ev.garage;
+            } catch {}
+          } catch (e) { this.err = e.message; }
+          finally { this.loading = false; }
+        },
+        onFileSelect(ev) {
+          const f = ev.target.files?.[0];
+          if (!f) { this.pendingDoc = null; return; }
+          const reader = new FileReader();
+          reader.onload = () => {
+            this.pendingDoc = { fileName: f.name, mimeType: f.type, sizeBytes: f.size, category: 'supplier_invoice', dataUrl: reader.result };
+          };
+          reader.readAsDataURL(f);
+        },
+        async submitApp(saveAsDraft) {
+          this.err = ''; this.msg = ''; this.submitting = true;
+          try {
+            const payload = { ...this.form, saveAsDraft, documents: this.pendingDoc ? [this.pendingDoc] : [] };
+            const res = await window.msApi.post('/api/garage-financing', payload);
+            this.msg = `Application ${res.item.applicationRef} saved as ${res.item.status}.`;
+            this.form.purpose = '';
+            this.pendingDoc = null;
+            await this.load();
+          } catch (e) { this.err = e.message; }
+          finally { this.submitting = false; }
+        },
+        async inspectApp(id) {
+          if (this.selected?._id === id) { this.selected = null; return; }
+          try {
+            const d = await window.msApi.get('/api/garage-financing/' + id);
+            this.selected = d.item;
+            this.selectedDocs = d.documents || [];
+            this.reviewForm.status = d.item.status;
+          } catch (e) { this.err = e.message; }
+        },
+        async submitDraft(id) {
+          try {
+            await window.msApi.patch('/api/garage-financing/' + id, { action: 'submit' });
+            this.msg = 'Application submitted for review.';
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async verifyDoc(appId, docId, verificationStatus) {
+          try {
+            const res = await window.msApi.patch('/api/garage-financing/' + appId, { action: 'verify_document', documentId: docId, verificationStatus });
+            this.selectedDocs = res.documents || [];
+            this.msg = `Document marked ${verificationStatus}.`;
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async reviewStatus(appId) {
+          try {
+            await window.msApi.patch('/api/garage-financing/' + appId, { action: 'review_status', ...this.reviewForm });
+            this.msg = `Status updated to ${this.reviewForm.status} & garage notified.`;
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

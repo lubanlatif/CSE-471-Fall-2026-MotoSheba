@@ -1,0 +1,960 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout
+  title="Financing & Insurance Matcher"
+  description="Deterministic rule-based auto financing and motor insurance recommendation engine for Bangladesh."
+  active="financing"
+>
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="matcherApp()" x-init="init()">
+    <!-- Header -->
+    <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
+      <div>
+        <div class="flex flex-wrap items-center gap-2 mb-1.5">
+          <span class="ein-badge ein-badge-sim">Rule-Based Engine &middot; Sample Lender &amp; Insurer Guidelines</span>
+          <span class="ein-badge">100% Server-Side Math &middot; BDT (৳)</span>
+        </div>
+        <h1 class="text-2xl font-semibold text-slate-900">Financing &amp; Insurance Matcher</h1>
+        <p class="text-sm text-slate-500 mt-0.5">
+          Evaluate your financial profile and vehicle details against configurable Bangladesh lender and insurer eligibility rules.
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-1.5 text-xs">
+        <a href="/loan-calculator" class="ein-btn ein-btn-secondary py-1.5">EMI Calculator</a>
+        <a href="/insurance-quote" class="ein-btn ein-btn-secondary py-1.5">Quick Quote</a>
+        <a href="/lenders" class="ein-btn ein-btn-secondary py-1.5">Simulated Lenders</a>
+      </div>
+    </div>
+
+    <!-- Global alerts -->
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+
+    <!-- Top Navigation Tabs -->
+    <div class="flex flex-wrap gap-2 mb-6 border-b border-slate-200/80 pb-3 text-xs">
+      <button type="button" @click="tab = 'evaluate'" :class="tab === 'evaluate' ? 'ein-btn ein-btn-primary' : 'ein-btn ein-btn-secondary'">
+        1. Profile &amp; Vehicle Setup
+      </button>
+      <button type="button" @click="tab = 'financing'" :class="tab === 'financing' ? 'ein-btn ein-btn-primary' : 'ein-btn ein-btn-secondary'">
+        2. Financing Matches
+        <span class="ml-1 px-1.5 py-0.5 rounded-full bg-white/20 text-[10px]" x-show="evalResult?.financing" x-text="evalResult?.financing?.summary?.eligibleCount ?? 0"></span>
+      </button>
+      <button type="button" @click="tab = 'insurance'" :class="tab === 'insurance' ? 'ein-btn ein-btn-primary' : 'ein-btn ein-btn-secondary'">
+        3. Insurance Matches
+        <span class="ml-1 px-1.5 py-0.5 rounded-full bg-white/20 text-[10px]" x-show="evalResult?.insurance" x-text="evalResult?.insurance?.summary?.eligibleCount ?? 0"></span>
+      </button>
+      <button type="button" @click="tab = 'compare'" :class="tab === 'compare' ? 'ein-btn ein-btn-primary' : 'ein-btn ein-btn-secondary'">
+        4. Compare Policies (<span x-text="compareIds.length"></span>/3)
+      </button>
+      <button type="button" @click="tab = 'history'; loadHistory()" :class="tab === 'history' ? 'ein-btn ein-btn-primary' : 'ein-btn ein-btn-secondary'">
+        5. Matching History
+      </button>
+      <button
+        type="button"
+        x-show="$store.auth.user && ['provider','admin'].includes($store.auth.user.role)"
+        x-cloak
+        @click="tab = 'manage'; loadCatalog()"
+        :class="tab === 'manage' ? 'ein-btn ein-btn-primary' : 'ein-btn ein-btn-secondary'"
+      >
+        Manage Products &amp; Policies
+      </button>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 1: FINANCIAL PROFILE + VEHICLE SELECTION                          -->
+    <!-- ===================================================================== -->
+    <div x-show="tab === 'evaluate'" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Financial Profile Form -->
+      <div class="ein-card p-6 lg:col-span-6 space-y-4">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-semibold text-slate-900">Your Financial Profile</h2>
+            <p class="text-xs text-slate-500">Private to your account &middot; used for deterministic EMI &amp; DTI scoring.</p>
+          </div>
+          <button
+            type="button"
+            x-show="$store.auth.user"
+            x-cloak
+            @click="saveProfile()"
+            :disabled="savingProfile"
+            class="ein-btn ein-btn-secondary text-xs py-1.5"
+          >
+            <span x-text="savingProfile ? 'Saving...' : 'Save Profile'"></span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Monthly Income (৳ BDT) *</label>
+            <input type="number" min="0" step="5000" x-model.number="profile.monthlyIncome" class="ein-input tabular-nums" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Existing Monthly Loan Obligations (৳)</label>
+            <input type="number" min="0" step="2000" x-model.number="profile.existingMonthlyObligations" class="ein-input tabular-nums" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Employment Type *</label>
+            <select x-model="profile.employmentType" class="ein-input">
+              <option value="salaried">Salaried (Private / Corporate)</option>
+              <option value="govt_service">Government Service</option>
+              <option value="business_owner">Business Owner</option>
+              <option value="self_employed">Self-Employed / Professional</option>
+              <option value="freelancer">Freelancer / Remote Earner</option>
+              <option value="retired">Retired</option>
+              <option value="student">Student</option>
+              <option value="unemployed">Currently Unemployed</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Employment Stability / Experience (Years)</label>
+            <input type="number" min="0" max="50" step="0.5" x-model.number="profile.employmentYears" class="ein-input tabular-nums" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Available Down Payment (৳ BDT) *</label>
+            <input type="number" min="0" step="50000" x-model.number="profile.availableDownPayment" class="ein-input tabular-nums" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Preferred Loan Tenure (Months)</label>
+            <select x-model.number="profile.preferredTenureMonths" class="ein-input">
+              <option value="12">12 months (1 yr)</option>
+              <option value="18">18 months</option>
+              <option value="24">24 months (2 yrs)</option>
+              <option value="36">36 months (3 yrs)</option>
+              <option value="48">48 months (4 yrs)</option>
+              <option value="60">60 months (5 yrs)</option>
+              <option value="72">72 months (6 yrs)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Credit Category (Optional)</label>
+            <select x-model="profile.creditCategory" class="ein-input">
+              <option value="not_assessed">Not Assessed</option>
+              <option value="excellent">Excellent</option>
+              <option value="good">Good</option>
+              <option value="fair">Fair</option>
+              <option value="building">Building History</option>
+              <option value="limited">Limited</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Insurance Claim-Free Years (NCB)</label>
+            <input type="number" min="0" max="5" x-model.number="insPrefs.claimFreeYears" class="ein-input tabular-nums" />
+          </div>
+        </div>
+
+        <div class="pt-2 border-t border-slate-200/70 text-xs">
+          <label class="block font-medium text-slate-700 mb-1">Preferred Insurance Coverage</label>
+          <select x-model="insPrefs.coverageType" class="ein-input">
+            <option value="any">Any Eligible Coverage (Show All)</option>
+            <option value="comprehensive">Comprehensive</option>
+            <option value="zero_depreciation">Zero-Depreciation Shield</option>
+            <option value="third_party">Third-Party Statutory Act</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Vehicle Selection -->
+      <div class="ein-card p-6 lg:col-span-6 space-y-4">
+        <div>
+          <h2 class="text-base font-semibold text-slate-900">Select or Specify Vehicle</h2>
+          <p class="text-xs text-slate-500">Pull directly from existing MotoSheba marketplace listings or registered vehicles.</p>
+        </div>
+
+        <!-- Source switcher -->
+        <div class="flex flex-wrap gap-2 text-xs">
+          <button type="button" @click="vehicleSource = 'listing'" :class="vehicleSource === 'listing' ? 'ein-btn ein-btn-primary py-1.5' : 'ein-btn ein-btn-secondary py-1.5'">
+            Marketplace Listing
+          </button>
+          <button type="button" @click="vehicleSource = 'vehicle'" :class="vehicleSource === 'vehicle' ? 'ein-btn ein-btn-primary py-1.5' : 'ein-btn ein-btn-secondary py-1.5'">
+            My Registered Vehicle
+          </button>
+          <button type="button" @click="vehicleSource = 'custom'" :class="vehicleSource === 'custom' ? 'ein-btn ein-btn-primary py-1.5' : 'ein-btn ein-btn-secondary py-1.5'">
+            Custom Vehicle
+          </button>
+        </div>
+
+        <!-- Listing selector -->
+        <div x-show="vehicleSource === 'listing'" class="text-xs space-y-2">
+          <label class="block font-medium text-slate-700">Choose Marketplace Vehicle</label>
+          <select x-model="selectedListingId" @change="applyListingSelection()" class="ein-input">
+            <option value="">-- Select a listing --</option>
+            <template x-for="l in listings" :key="l._id">
+              <option :value="l._id" x-text="l.title + ' — ' + window.msFmt.bdt(l.price) + ' (' + l.year + ', ' + l.engineCc + 'cc)'"></option>
+            </template>
+          </select>
+        </div>
+
+        <!-- Registered Vehicle selector -->
+        <div x-show="vehicleSource === 'vehicle'" x-cloak class="text-xs space-y-2">
+          <label class="block font-medium text-slate-700">Choose Registered Vehicle Passport</label>
+          <select x-model="selectedVehicleId" @change="applyRegisteredVehicle()" class="ein-input">
+            <option value="">-- Select a registered vehicle --</option>
+            <template x-for="v in myVehicles" :key="v._id">
+              <option :value="v._id" x-text="v.year + ' ' + v.make + ' ' + v.model + ' (' + (v.registrationNumber || 'Unregistered') + ')'"></option>
+            </template>
+          </select>
+          <p class="text-[11px] text-slate-500" x-show="myVehicles.length === 0">Sign in and register a vehicle on Vehicle Passport, or pick a Marketplace Listing.</p>
+        </div>
+
+        <!-- Vehicle fields -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs pt-2 border-t border-slate-200/70">
+          <div class="sm:col-span-2">
+            <label class="block font-medium text-slate-700 mb-1">Vehicle Title / Model</label>
+            <input type="text" x-model="vehicle.title" class="ein-input" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Vehicle Price / Market Value (৳) *</label>
+            <input type="number" min="50000" step="50000" x-model.number="vehicle.price" class="ein-input tabular-nums" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Manufacturing Year *</label>
+            <input type="number" min="1995" max="2027" x-model.number="vehicle.manufacturingYear" class="ein-input tabular-nums" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Vehicle Category</label>
+            <select x-model="vehicle.category" class="ein-input">
+              <option value="sedan">Sedan</option>
+              <option value="suv">SUV / Crossover</option>
+              <option value="hybrid_ev">Hybrid / EV</option>
+              <option value="hatchback">Hatchback</option>
+              <option value="microbus">Microbus / MPV</option>
+              <option value="pickup">Pickup</option>
+              <option value="commercial_van">Commercial Van</option>
+              <option value="motorcycle">Motorcycle</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Engine Capacity (CC)</label>
+            <input type="number" min="50" max="6500" x-model.number="vehicle.engineCc" class="ein-input tabular-nums" />
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">Condition</label>
+            <select x-model="vehicle.condition" class="ein-input">
+              <option value="reconditioned">Reconditioned (Japan Import)</option>
+              <option value="new">Brand New</option>
+              <option value="used">Used (Locally Driven)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-medium text-slate-700 mb-1">BRTA Registration Status</label>
+            <select x-model="vehicle.registrationStatus" class="ein-input">
+              <option value="registered">BRTA Registered</option>
+              <option value="unregistered">Unregistered (Showroom/Import)</option>
+              <option value="brta_pending">BRTA Pending</option>
+            </select>
+          </div>
+          <div class="sm:col-span-2">
+            <label class="block font-medium text-slate-700 mb-1">Vehicle Usage</label>
+            <select x-model="vehicle.usage" class="ein-input">
+              <option value="personal">Personal / Private Use</option>
+              <option value="commercial">Commercial / Fleet / Ride-Sharing</option>
+            </select>
+          </div>
+        </div>
+
+        <button type="button" @click="runMatch('both')" :disabled="loading" class="ein-btn ein-btn-primary w-full py-2.5">
+          <span x-text="loading ? 'Running Matching Engine...' : 'Run Financing & Insurance Matcher'"></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 2: FINANCING RECOMMENDATIONS                                      -->
+    <!-- ===================================================================== -->
+    <div x-show="tab === 'financing'" x-cloak class="space-y-5">
+      <div x-show="!evalResult?.financing" class="ein-card p-8 text-center text-sm text-slate-500">
+        Run the matching engine from Tab 1 to view ranked financing products.
+      </div>
+
+      <template x-if="evalResult?.financing">
+        <div class="space-y-5">
+          <!-- Disclaimer & Summary Strip -->
+          <div class="ein-card p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base font-semibold text-slate-900" x-text="'Financing Results for ' + evalResult.vehicle.title"></h2>
+                <p class="text-xs text-slate-500 mt-0.5" x-text="'Vehicle Price: ' + window.msFmt.bdt(evalResult.vehicle.price) + ' · Down Payment: ' + window.msFmt.bdt(evalResult.financing.profile.availableDownPayment) + ' · Required Loan: ' + window.msFmt.bdt(Math.max(0, evalResult.vehicle.price - evalResult.financing.profile.availableDownPayment))"></p>
+              </div>
+              <div class="flex flex-wrap gap-2 text-xs">
+                <span class="ein-badge ein-badge-ok" x-text="evalResult.financing.summary.eligibleCount + ' Eligible'"></span>
+                <span class="ein-badge ein-badge-warn" x-text="evalResult.financing.summary.potentiallyEligibleCount + ' Potentially Eligible'"></span>
+                <span class="ein-badge ein-badge-err" x-text="evalResult.financing.summary.notEligibleCount + ' Not Eligible'"></span>
+              </div>
+            </div>
+            <p class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2" x-text="evalResult.financing.disclaimer"></p>
+
+            <!-- Filters & Sort -->
+            <div class="flex flex-wrap items-center gap-3 pt-1 text-xs">
+              <select x-model="finFilter" class="ein-input w-48 py-1.5 text-xs">
+                <option value="all">All Statuses</option>
+                <option value="Eligible">Eligible Only</option>
+                <option value="Potentially Eligible">Potentially Eligible</option>
+                <option value="Not Eligible">Not Eligible</option>
+              </select>
+              <select x-model="finSort" class="ein-input w-48 py-1.5 text-xs">
+                <option value="score">Sort by Match Score</option>
+                <option value="emi">Sort by Lowest EMI</option>
+                <option value="rate">Sort by Lowest Interest Rate</option>
+              </select>
+            </div>
+          </div>
+
+          <div x-show="evalResult.financing.validationErrors?.length" class="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+            <template x-for="ve in evalResult.financing.validationErrors" :key="ve"><p x-text="ve"></p></template>
+          </div>
+
+          <!-- Product Cards -->
+          <div class="space-y-4">
+            <template x-for="item in filteredFinancing()" :key="item.productId">
+              <div class="ein-card p-6 space-y-4">
+                <div class="flex flex-wrap items-start justify-between gap-4">
+                  <div>
+                    <div class="flex flex-wrap items-center gap-2 mb-1">
+                      <span class="ein-badge" :class="statusBadge(item.eligibilityStatus)" x-text="item.eligibilityStatus"></span>
+                      <span class="ein-badge ein-badge-sim" x-show="item.isSampleData">Sample Guideline</span>
+                      <span class="ein-badge font-semibold tabular-nums" x-text="'Match Score: ' + item.matchScore + ' / 100'"></span>
+                    </div>
+                    <h3 class="text-base font-semibold text-slate-900" x-text="item.productName"></h3>
+                    <p class="text-xs text-slate-500" x-text="item.institutionName"></p>
+                  </div>
+                  <div class="text-right">
+                    <p class="text-xs text-slate-500">Estimated Monthly EMI</p>
+                    <p class="text-2xl font-semibold text-slate-900 tabular-nums" x-text="window.msFmt.bdt(item.financingSummary.monthlyEmi) + '/mo'"></p>
+                    <p class="text-[11px] text-slate-500 tabular-nums" x-text="item.financingSummary.interestRatePct + '% p.a. · ' + item.financingSummary.chosenTenureMonths + ' months · DTI ' + item.financingSummary.dtiAfterPct + '%'"></p>
+                  </div>
+                </div>
+
+                <!-- 5-Criteria Score Bar -->
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
+                  <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70">
+                    <span class="text-slate-500 block">Income (25)</span>
+                    <span class="font-semibold text-slate-900 tabular-nums" x-text="item.scoreBreakdown.incomeEligibility.score + ' / 25'"></span>
+                  </div>
+                  <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70">
+                    <span class="text-slate-500 block">Down Pmt (20)</span>
+                    <span class="font-semibold text-slate-900 tabular-nums" x-text="item.scoreBreakdown.downPaymentEligibility.score + ' / 20'"></span>
+                  </div>
+                  <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70">
+                    <span class="text-slate-500 block">Vehicle (20)</span>
+                    <span class="font-semibold text-slate-900 tabular-nums" x-text="item.scoreBreakdown.vehicleEligibility.score + ' / 20'"></span>
+                  </div>
+                  <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70">
+                    <span class="text-slate-500 block">Debt DTI (20)</span>
+                    <span class="font-semibold text-slate-900 tabular-nums" x-text="item.scoreBreakdown.debtAffordability.score + ' / 20'"></span>
+                  </div>
+                  <div class="p-2.5 rounded-lg bg-slate-50 border border-slate-200/70">
+                    <span class="text-slate-500 block">Tenure (15)</span>
+                    <span class="font-semibold text-slate-900 tabular-nums" x-text="item.scoreBreakdown.tenureCompatibility.score + ' / 15'"></span>
+                  </div>
+                </div>
+
+                <!-- Explanations -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                  <div x-show="item.reasons.length" class="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
+                    <p class="font-semibold text-emerald-900 mb-1">Why it matches</p>
+                    <ul class="list-disc pl-4 space-y-0.5 text-emerald-800">
+                      <template x-for="r in item.reasons" :key="r"><li x-text="r"></li></template>
+                    </ul>
+                  </div>
+                  <div x-show="item.warnings.length || item.rejectionReasons.length" class="p-3 rounded-xl bg-rose-50/70 border border-rose-200/70">
+                    <p class="font-semibold text-rose-900 mb-1" x-text="item.rejectionReasons.length ? 'Rejection / Ineligibility Reasons' : 'Conditions & Notes'"></p>
+                    <ul class="list-disc pl-4 space-y-0.5 text-rose-800">
+                      <template x-for="rr in item.rejectionReasons" :key="rr"><li x-text="rr"></li></template>
+                      <template x-for="w in item.warnings" :key="w"><li class="text-amber-800" x-text="w"></li></template>
+                    </ul>
+                  </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70 text-xs">
+                  <button type="button" @click="selectedProduct = item" class="ein-btn ein-btn-secondary py-1.5 text-xs">
+                    View Full Product Details &amp; Documents
+                  </button>
+                  <a
+                    x-show="item.eligibilityStatus !== 'Not Eligible'"
+                    :href="'/finance-apply?amount=' + item.financingSummary.requiredFinancing + '&term=' + item.financingSummary.chosenTenureMonths"
+                    class="ein-btn ein-btn-primary py-1.5 text-xs"
+                  >
+                    Start Application
+                  </a>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 3: INSURANCE RECOMMENDATIONS                                      -->
+    <!-- ===================================================================== -->
+    <div x-show="tab === 'insurance'" x-cloak class="space-y-5">
+      <div x-show="!evalResult?.insurance" class="ein-card p-8 text-center text-sm text-slate-500">
+        Run the matching engine from Tab 1 to evaluate insurance policies.
+      </div>
+
+      <template x-if="evalResult?.insurance">
+        <div class="space-y-5">
+          <div class="ein-card p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="text-base font-semibold text-slate-900" x-text="'Insurance Matches for ' + evalResult.vehicle.title"></h2>
+                <p class="text-xs text-slate-500 mt-0.5" x-text="'Market Value: ' + window.msFmt.bdt(evalResult.vehicle.price) + ' · Age: ' + evalResult.vehicle.vehicleAge + ' yrs · ' + evalResult.vehicle.engineCc + ' cc · NCB: ' + evalResult.insurance.preferences.claimFreeYears + ' yr(s)'"></p>
+              </div>
+              <div class="flex flex-wrap gap-2 text-xs">
+                <span class="ein-badge ein-badge-ok" x-text="evalResult.insurance.summary.eligibleCount + ' Eligible'"></span>
+                <span class="ein-badge ein-badge-warn" x-text="evalResult.insurance.summary.potentiallyEligibleCount + ' Potentially Eligible'"></span>
+                <button type="button" x-show="compareIds.length >= 2" @click="tab = 'compare'" class="ein-btn ein-btn-primary text-xs py-1">
+                  Compare Selected (<span x-text="compareIds.length"></span>)
+                </button>
+              </div>
+            </div>
+            <p class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2" x-text="evalResult.insurance.disclaimer"></p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <template x-for="pol in evalResult.insurance.results" :key="pol.policyId">
+              <div class="ein-card p-5 flex flex-col justify-between space-y-4">
+                <div class="space-y-3">
+                  <div class="flex items-start justify-between gap-3">
+                    <div>
+                      <div class="flex flex-wrap gap-1.5 mb-1">
+                        <span class="ein-badge" :class="statusBadge(pol.eligibilityStatus)" x-text="pol.eligibilityStatus"></span>
+                        <span class="ein-badge capitalize" x-text="pol.coverageType.replace('_', ' ')"></span>
+                        <span class="ein-badge font-semibold tabular-nums" x-text="pol.matchScore + '/100'"></span>
+                      </div>
+                      <h3 class="text-base font-semibold text-slate-900" x-text="pol.policyName"></h3>
+                      <p class="text-xs text-slate-500" x-text="pol.providerName"></p>
+                    </div>
+                    <div class="text-right">
+                      <p class="text-[11px] text-slate-500">Est. Annual Premium</p>
+                      <p class="text-xl font-semibold text-slate-900 tabular-nums" x-text="window.msFmt.bdt(pol.estimatedPremium)"></p>
+                      <p class="text-[10px] text-slate-500">incl. 15% VAT + ৳500 stamp</p>
+                    </div>
+                  </div>
+
+                  <dl class="grid grid-cols-3 gap-2 text-[11px] p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+                    <div><dt class="text-slate-500">Coverage</dt><dd class="font-semibold text-slate-900 tabular-nums" x-text="window.msFmt.bdt(pol.coverageAmount)"></dd></div>
+                    <div><dt class="text-slate-500">Deductible</dt><dd class="font-semibold text-slate-900 tabular-nums" x-text="window.msFmt.bdt(pol.deductibleAmount)"></dd></div>
+                    <div><dt class="text-slate-500">Claim SLA</dt><dd class="font-semibold text-slate-900" x-text="pol.claimSlaDays + ' days'"></dd></div>
+                  </dl>
+
+                  <div class="text-xs space-y-1">
+                    <p class="font-medium text-slate-800">Matching Explanation</p>
+                    <ul class="list-disc pl-4 text-slate-600 space-y-0.5">
+                      <template x-for="r in pol.reasons" :key="r"><li class="text-emerald-800" x-text="r"></li></template>
+                      <template x-for="w in pol.warnings" :key="w"><li class="text-amber-800" x-text="w"></li></template>
+                      <template x-for="rr in pol.rejectionReasons" :key="rr"><li class="text-rose-700" x-text="rr"></li></template>
+                    </ul>
+                  </div>
+
+                  <div class="text-[11px] text-slate-500">
+                    <p class="font-medium text-slate-700 mb-0.5">Key Exclusions:</p>
+                    <p x-text="(pol.exclusions || []).slice(0, 2).join(' · ')"></p>
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-200/70 text-xs">
+                  <label class="inline-flex items-center gap-2 cursor-pointer text-slate-700">
+                    <input type="checkbox" :checked="compareIds.includes(pol.policyId)" @change="toggleCompare(pol.policyId)" class="rounded" />
+                    <span>Compare side-by-side</span>
+                  </label>
+                  <a href="/insurance-quote" class="ein-btn ein-btn-secondary py-1 text-xs">Proceed to Quote</a>
+                </div>
+              </div>
+            </template>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 4: SIDE-BY-SIDE INSURANCE COMPARISON                              -->
+    <!-- ===================================================================== -->
+    <div x-show="tab === 'compare'" x-cloak class="ein-card p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-semibold text-slate-900">Side-by-Side Insurance Policy Comparison</h2>
+          <p class="text-xs text-slate-500">Select up to 3 policies in Tab 3 to compare premiums, coverage, deductibles, and exclusions.</p>
+        </div>
+        <button type="button" x-show="compareIds.length" @click="compareIds = []" class="ein-btn ein-btn-ghost text-xs">Clear Selection</button>
+      </div>
+
+      <div x-show="comparedPolicies().length < 2" class="p-8 text-center text-sm text-slate-500 bg-slate-50 rounded-xl">
+        Select at least 2 policies from the Insurance Matches tab to compare them side by side.
+      </div>
+
+      <div x-show="comparedPolicies().length >= 2" class="overflow-x-auto">
+        <table class="w-full text-xs text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-200">
+              <th class="py-3 pr-4 text-slate-500 font-medium w-44">Attribute</th>
+              <template x-for="p in comparedPolicies()" :key="p.policyId">
+                <th class="py-3 px-4 font-semibold text-slate-900">
+                  <div x-text="p.policyName"></div>
+                  <div class="text-[11px] font-normal text-slate-500" x-text="p.providerName"></div>
+                </th>
+              </template>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200/70">
+            <tr>
+              <td class="py-2.5 pr-4 font-medium text-slate-600">Eligibility Status</td>
+              <template x-for="p in comparedPolicies()" :key="p.policyId">
+                <td class="py-2.5 px-4"><span class="ein-badge" :class="statusBadge(p.eligibilityStatus)" x-text="p.eligibilityStatus"></span></td>
+              </template>
+            </tr>
+            <tr>
+              <td class="py-2.5 pr-4 font-medium text-slate-600">Match Score</td>
+              <template x-for="p in comparedPolicies()" :key="p.policyId">
+                <td class="py-2.5 px-4 font-semibold tabular-nums" x-text="p.matchScore + ' / 100'"></td>
+              </template>
+            </tr>
+            <tr>
+              <td class="py-2.5 pr-4 font-medium text-slate-600">Coverage Type</td>
+              <template x-for="p in comparedPolicies()" :key="p.policyId">
+                <td class="py-2.5 px-4 capitalize" x-text="p.coverageType.replace('_', ' ')"></td>
+              </template>
+            </tr>
+            <tr>
+              <td class="py-2.5 pr-4 font-medium text-slate-600">Estimated Annual Premium</td>
+              <template x-for="p in comparedPolicies()" :key="p.policyId">
+                <td class="py-2.5 px-4 font-semibold text-slate-900 tabular-nums" x-text="window.msFmt.bdt(p.estimatedPremium)"></td>
+              </template>
+            </tr>
+            <tr>
+              <td class="py-2.5 pr-4 font-medium text-slate-600">Sum Insured / Coverage</td>
+              <template x-for="p in comparedPolicies()" :key="p.policyId">
+                <td class="py-2.5 px-4 tabular-nums" x-text="window.msFmt.bdt(p.coverageAmount)"></td>
+              </template>
+            </tr>
+            <tr>
+              <td class="py-2.5 pr-4 font-medium text-slate-600">Deductible</td>
+              <template x-for="p in comparedPolicies()" :key="p.policyId">
+                <td class="py-2.5 px-4 tabular-nums" x-text="window.msFmt.bdt(p.deductibleAmount)"></td>
+              </template>
+            </tr>
+            <tr>
+              <td class="py-2.5 pr-4 font-medium text-slate-600">Cashless Garages &amp; SLA</td>
+              <template x-for="p in comparedPolicies()" :key="p.policyId">
+                <td class="py-2.5 px-4" x-text="p.cashlessGarages + ' garages · ' + p.claimSlaDays + '-day SLA'"></td>
+              </template>
+            </tr>
+            <tr>
+              <td class="py-2.5 pr-4 font-medium text-slate-600">Key Exclusions</td>
+              <template x-for="p in comparedPolicies()" :key="p.policyId">
+                <td class="py-2.5 px-4 text-slate-600">
+                  <ul class="list-disc pl-4 space-y-0.5">
+                    <template x-for="ex in (p.exclusions || [])" :key="ex"><li x-text="ex"></li></template>
+                  </ul>
+                </td>
+              </template>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 5: MATCHING HISTORY                                               -->
+    <!-- ===================================================================== -->
+    <div x-show="tab === 'history'" x-cloak class="ein-card p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-base font-semibold text-slate-900">Matching History</h2>
+          <p class="text-xs text-slate-500">Previous financing and insurance evaluations saved to your account.</p>
+        </div>
+        <button type="button" @click="loadHistory()" class="ein-btn ein-btn-secondary text-xs py-1">Refresh</button>
+      </div>
+
+      <div x-show="!$store.auth.user" class="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl">
+        <a href="/login" class="underline text-slate-900 font-medium">Sign in</a> to save and view your matching history.
+      </div>
+
+      <div x-show="$store.auth.user && historyItems.length === 0" class="p-6 text-center text-xs text-slate-500 bg-slate-50 rounded-xl">
+        No matching runs recorded yet. Run the matcher in Tab 1 to create your first snapshot.
+      </div>
+
+      <div class="space-y-3">
+        <template x-for="h in historyItems" :key="h._id">
+          <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/70 flex flex-wrap items-center justify-between gap-4 text-xs">
+            <div class="space-y-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-semibold text-slate-900" x-text="h.vehicleSnapshot?.title || 'Vehicle Evaluation'"></span>
+                <span class="ein-badge" x-text="window.msFmt.bdt(h.vehicleSnapshot?.price)"></span>
+                <span class="text-slate-500" x-text="window.msFmt.datetime(h.createdAt)"></span>
+              </div>
+              <p class="text-slate-600" x-show="h.topFinancingMatch">
+                Top Financing: <strong x-text="h.topFinancingMatch?.productName"></strong>
+                (<span x-text="h.topFinancingMatch?.eligibilityStatus"></span>,
+                <span x-text="h.topFinancingMatch?.matchScore + '/100'"></span>,
+                EMI <span x-text="window.msFmt.bdt(h.topFinancingMatch?.monthlyEmi)"></span>)
+              </p>
+              <p class="text-slate-600" x-show="h.topInsuranceMatch">
+                Top Insurance: <strong x-text="h.topInsuranceMatch?.policyName"></strong>
+                (<span x-text="h.topInsuranceMatch?.eligibilityStatus"></span>,
+                <span x-text="window.msFmt.bdt(h.topInsuranceMatch?.estimatedPremium) + '/yr'"></span>)
+              </p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" @click="reloadFromHistory(h)" class="ein-btn ein-btn-secondary py-1 text-xs">Reload</button>
+              <button type="button" @click="deleteHistory(h._id)" class="ein-btn ein-btn-ghost py-1 text-xs text-rose-700">Delete</button>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- TAB 6: PROVIDER / ADMIN CATALOG MANAGER                               -->
+    <!-- ===================================================================== -->
+    <div x-show="tab === 'manage'" x-cloak class="space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Financing Products -->
+        <div class="ein-card p-6 space-y-4">
+          <h2 class="text-base font-semibold text-slate-900">Financing Products Catalog</h2>
+          <form @submit.prevent="createFinancingProduct()" class="grid grid-cols-2 gap-2.5 text-xs p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+            <input type="text" x-model="newFin.institutionName" required placeholder="Institution Name" class="ein-input" />
+            <input type="text" x-model="newFin.productName" required placeholder="Product Name" class="ein-input" />
+            <input type="number" step="0.25" x-model.number="newFin.interestRatePct" required placeholder="Interest Rate (%)" class="ein-input" />
+            <input type="number" x-model.number="newFin.minMonthlyIncome" required placeholder="Min Monthly Income (৳)" class="ein-input" />
+            <input type="number" x-model.number="newFin.minDownPaymentPct" required placeholder="Min Down Pmt (%)" class="ein-input" />
+            <input type="number" x-model.number="newFin.maxVehicleAge" required placeholder="Max Vehicle Age (yrs)" class="ein-input" />
+            <button type="submit" class="ein-btn ein-btn-primary col-span-2 text-xs py-1.5">Add Financing Product</button>
+          </form>
+          <div class="space-y-2 text-xs max-h-80 overflow-y-auto">
+            <template x-for="fp in catalogFin" :key="fp._id">
+              <div class="p-3 rounded-lg border border-slate-200/70 flex items-center justify-between gap-2">
+                <div>
+                  <p class="font-semibold text-slate-900" x-text="fp.productName"></p>
+                  <p class="text-slate-500" x-text="fp.institutionName + ' · ' + fp.interestRatePct + '% · Min ' + window.msFmt.bdt(fp.minMonthlyIncome)"></p>
+                </div>
+                <button type="button" @click="toggleProduct('fin', fp)" class="ein-btn ein-btn-secondary py-1 text-[11px]" x-text="fp.active ? 'Active' : 'Inactive'"></button>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- Insurance Policies -->
+        <div class="ein-card p-6 space-y-4">
+          <h2 class="text-base font-semibold text-slate-900">Insurance Policies Catalog</h2>
+          <form @submit.prevent="createInsurancePolicy()" class="grid grid-cols-2 gap-2.5 text-xs p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+            <input type="text" x-model="newIns.providerName" required placeholder="Insurer Name" class="ein-input" />
+            <input type="text" x-model="newIns.policyName" required placeholder="Policy Name" class="ein-input" />
+            <select x-model="newIns.coverageType" class="ein-input">
+              <option value="comprehensive">Comprehensive</option>
+              <option value="zero_depreciation">Zero-Depreciation</option>
+              <option value="third_party">Third-Party</option>
+            </select>
+            <input type="number" step="0.1" x-model.number="newIns.baseRatePct" required placeholder="Base Rate (%)" class="ein-input" />
+            <input type="number" x-model.number="newIns.deductibleAmount" required placeholder="Deductible (৳)" class="ein-input" />
+            <input type="number" x-model.number="newIns.maxVehicleAge" required placeholder="Max Age (yrs)" class="ein-input" />
+            <button type="submit" class="ein-btn ein-btn-primary col-span-2 text-xs py-1.5">Add Insurance Policy</button>
+          </form>
+          <div class="space-y-2 text-xs max-h-80 overflow-y-auto">
+            <template x-for="ip in catalogIns" :key="ip._id">
+              <div class="p-3 rounded-lg border border-slate-200/70 flex items-center justify-between gap-2">
+                <div>
+                  <p class="font-semibold text-slate-900" x-text="ip.policyName"></p>
+                  <p class="text-slate-500" x-text="ip.providerName + ' · ' + ip.coverageType + ' · Base ' + (ip.premiumRules?.baseRatePct || 0) + '%'"></p>
+                </div>
+                <button type="button" @click="toggleProduct('ins', ip)" class="ein-btn ein-btn-secondary py-1 text-[11px]" x-text="ip.active ? 'Active' : 'Inactive'"></button>
+              </div>
+            </template>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- FINANCING PRODUCT DETAILS MODAL                                       -->
+    <!-- ===================================================================== -->
+    <div
+      x-show="selectedProduct"
+      x-cloak
+      class="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4"
+      @click.self="selectedProduct = null"
+    >
+      <div class="ein-card bg-white max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-4">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <span class="ein-badge mb-1" :class="statusBadge(selectedProduct?.eligibilityStatus)" x-text="selectedProduct?.eligibilityStatus"></span>
+            <h3 class="text-lg font-semibold text-slate-900" x-text="selectedProduct?.productName"></h3>
+            <p class="text-xs text-slate-500" x-text="selectedProduct?.institutionName"></p>
+          </div>
+          <button type="button" @click="selectedProduct = null" class="ein-btn ein-btn-ghost text-xs">Close</button>
+        </div>
+
+        <dl class="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs p-4 rounded-xl bg-slate-50 border border-slate-200/70">
+          <div><dt class="text-slate-500">Loan Principal</dt><dd class="font-semibold tabular-nums" x-text="window.msFmt.bdt(selectedProduct?.financingSummary?.principal)"></dd></div>
+          <div><dt class="text-slate-500">Monthly EMI</dt><dd class="font-semibold tabular-nums" x-text="window.msFmt.bdt(selectedProduct?.financingSummary?.monthlyEmi)"></dd></div>
+          <div><dt class="text-slate-500">Total Interest</dt><dd class="font-semibold tabular-nums" x-text="window.msFmt.bdt(selectedProduct?.financingSummary?.totalInterest)"></dd></div>
+          <div><dt class="text-slate-500">Processing Fee</dt><dd class="font-semibold tabular-nums" x-text="window.msFmt.bdt(selectedProduct?.financingSummary?.processingFee)"></dd></div>
+          <div><dt class="text-slate-500">Upfront Cash Needed</dt><dd class="font-semibold tabular-nums" x-text="window.msFmt.bdt(selectedProduct?.financingSummary?.upfrontCashNeeded)"></dd></div>
+          <div><dt class="text-slate-500">Post-Loan DTI</dt><dd class="font-semibold tabular-nums" x-text="(selectedProduct?.financingSummary?.dtiAfterPct || 0) + '%'"></dd></div>
+        </dl>
+
+        <div class="text-xs space-y-2">
+          <p class="font-semibold text-slate-900">Required Documents (Bangladesh)</p>
+          <ul class="list-disc pl-5 text-slate-600 space-y-1">
+            <template x-for="doc in (selectedProduct?.requiredDocuments || [])" :key="doc"><li x-text="doc"></li></template>
+          </ul>
+        </div>
+
+        <p class="text-[11px] text-slate-500 border-t border-slate-200/70 pt-3" x-text="selectedProduct?.disclaimer"></p>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    function matcherApp() {
+      return {
+        tab: 'evaluate',
+        loading: false,
+        savingProfile: false,
+        msg: '',
+        err: '',
+        vehicleSource: 'listing',
+        listings: [],
+        myVehicles: [],
+        selectedListingId: '',
+        selectedVehicleId: '',
+        profile: {
+          monthlyIncome: 140000,
+          employmentType: 'salaried',
+          employmentYears: 3,
+          existingMonthlyObligations: 15000,
+          availableDownPayment: 1100000,
+          preferredTenureMonths: 60,
+          creditCategory: 'good',
+        },
+        insPrefs: { coverageType: 'any', claimFreeYears: 1 },
+        vehicle: {
+          title: '2022 Toyota Corolla Cross Hybrid Z',
+          price: 4480000,
+          manufacturingYear: 2022,
+          category: 'hybrid_ev',
+          condition: 'reconditioned',
+          registrationStatus: 'unregistered',
+          engineCc: 1800,
+          usage: 'personal',
+        },
+        evalResult: null,
+        finFilter: 'all',
+        finSort: 'score',
+        selectedProduct: null,
+        compareIds: [],
+        historyItems: [],
+        catalogFin: [],
+        catalogIns: [],
+        newFin: { institutionName: '', productName: '', interestRatePct: 11.25, minMonthlyIncome: 60000, minDownPaymentPct: 20, maxVehicleAge: 8 },
+        newIns: { providerName: '', policyName: '', coverageType: 'comprehensive', baseRatePct: 2.1, deductibleAmount: 15000, maxVehicleAge: 10 },
+
+        async init() {
+          const qs = new URLSearchParams(window.location.search);
+          const listingIdParam = qs.get('listingId');
+          const vehicleIdParam = qs.get('vehicleId');
+
+          try {
+            const ld = await window.msApi.get('/api/listings?limit=30');
+            this.listings = ld.items || [];
+            if (listingIdParam) {
+              this.vehicleSource = 'listing';
+              this.selectedListingId = listingIdParam;
+              this.applyListingSelection();
+            } else if (this.listings.length > 0) {
+              this.selectedListingId = this.listings[0]._id;
+              this.applyListingSelection();
+            }
+          } catch {}
+
+          try {
+            const p = await window.msApi.get('/api/matcher/profile');
+            if (p.profile) {
+              this.profile = {
+                monthlyIncome: p.profile.monthlyIncome ?? 140000,
+                employmentType: p.profile.employmentType || 'salaried',
+                employmentYears: p.profile.employmentYears ?? 3,
+                existingMonthlyObligations: p.profile.existingMonthlyObligations ?? 0,
+                availableDownPayment: p.profile.availableDownPayment ?? 1000000,
+                preferredTenureMonths: p.profile.preferredTenureMonths ?? 60,
+                creditCategory: p.profile.creditCategory || 'not_assessed',
+              };
+            }
+          } catch {}
+
+          try {
+            const vd = await window.msApi.get('/api/vehicles');
+            this.myVehicles = vd.items || [];
+            if (vehicleIdParam) {
+              this.vehicleSource = 'vehicle';
+              this.selectedVehicleId = vehicleIdParam;
+              this.applyRegisteredVehicle();
+            }
+          } catch {}
+        },
+
+        applyListingSelection() {
+          const l = this.listings.find((x) => x._id === this.selectedListingId);
+          if (!l) return;
+          const fuel = String(l.fuelType || '').toLowerCase();
+          const body = String(l.bodyType || '').toLowerCase();
+          let cat = 'sedan';
+          if (fuel.includes('hybrid') || fuel.includes('ev')) cat = 'hybrid_ev';
+          else if (body.includes('suv')) cat = 'suv';
+          else if (body.includes('hatch')) cat = 'hatchback';
+          this.vehicle = {
+            title: l.title,
+            price: l.price,
+            manufacturingYear: l.year,
+            category: cat,
+            condition: l.condition || 'reconditioned',
+            registrationStatus: l.condition === 'used' ? 'registered' : 'unregistered',
+            engineCc: l.engineCc || 1500,
+            usage: 'personal',
+          };
+        },
+
+        applyRegisteredVehicle() {
+          const v = this.myVehicles.find((x) => x._id === this.selectedVehicleId);
+          if (!v) return;
+          this.vehicle = {
+            title: `${v.year} ${v.make} ${v.model}`,
+            price: this.vehicle.price || 3500000,
+            manufacturingYear: v.year,
+            category: 'sedan',
+            condition: 'used',
+            registrationStatus: v.registrationNumber ? 'registered' : 'unregistered',
+            engineCc: 1500,
+            usage: 'personal',
+          };
+        },
+
+        async saveProfile() {
+          this.msg = ''; this.err = '';
+          this.savingProfile = true;
+          try {
+            await window.msApi.post('/api/matcher/profile', this.profile);
+            this.msg = 'Financial profile saved securely to your account.';
+          } catch (e) { this.err = e.message; }
+          this.savingProfile = false;
+        },
+
+        async runMatch(mode = 'both') {
+          this.msg = ''; this.err = '';
+          this.loading = true;
+          try {
+            const payload = {
+              mode,
+              profile: this.profile,
+              vehicle: this.vehicle,
+              insurancePreferences: this.insPrefs,
+            };
+            if (this.vehicleSource === 'listing' && this.selectedListingId) payload.listingId = this.selectedListingId;
+            if (this.vehicleSource === 'vehicle' && this.selectedVehicleId) payload.vehicleId = this.selectedVehicleId;
+
+            this.evalResult = await window.msApi.post('/api/matcher/evaluate', payload);
+            this.compareIds = (this.evalResult.insurance?.results || []).slice(0, 2).map((p) => p.policyId);
+            this.tab = 'financing';
+            this.msg = 'Matching evaluation completed using deterministic server-side rules.';
+          } catch (e) { this.err = e.message; }
+          this.loading = false;
+        },
+
+        filteredFinancing() {
+          const list = [...(this.evalResult?.financing?.results || [])];
+          const filtered = this.finFilter === 'all' ? list : list.filter((i) => i.eligibilityStatus === this.finFilter);
+          if (this.finSort === 'emi') filtered.sort((a, b) => a.financingSummary.monthlyEmi - b.financingSummary.monthlyEmi);
+          else if (this.finSort === 'rate') filtered.sort((a, b) => a.financingSummary.interestRatePct - b.financingSummary.interestRatePct);
+          return filtered;
+        },
+
+        toggleCompare(policyId) {
+          if (this.compareIds.includes(policyId)) {
+            this.compareIds = this.compareIds.filter((id) => id !== policyId);
+          } else if (this.compareIds.length < 3) {
+            this.compareIds = [...this.compareIds, policyId];
+          }
+        },
+
+        comparedPolicies() {
+          const all = this.evalResult?.insurance?.results || [];
+          return this.compareIds.map((id) => all.find((p) => p.policyId === id)).filter(Boolean);
+        },
+
+        statusBadge(status) {
+          if (status === 'Eligible') return 'ein-badge-ok';
+          if (status === 'Potentially Eligible') return 'ein-badge-warn';
+          return 'ein-badge-err';
+        },
+
+        async loadHistory() {
+          try {
+            const d = await window.msApi.get('/api/matcher/history');
+            this.historyItems = d.items || [];
+          } catch {}
+        },
+
+        reloadFromHistory(h) {
+          if (h.vehicleSnapshot) {
+            this.vehicle = { ...this.vehicle, ...h.vehicleSnapshot };
+            this.vehicleSource = 'custom';
+          }
+          if (h.profileSnapshot) {
+            this.profile = { ...this.profile, ...h.profileSnapshot };
+          }
+          this.tab = 'evaluate';
+          this.msg = 'Loaded parameters from matching history. Click Run Matcher to re-evaluate.';
+        },
+
+        async deleteHistory(id) {
+          try {
+            await window.msApi.del('/api/matcher/history?id=' + id);
+            this.historyItems = this.historyItems.filter((h) => h._id !== id);
+          } catch (e) { this.err = e.message; }
+        },
+
+        async loadCatalog() {
+          try {
+            const [f, i] = await Promise.all([
+              window.msApi.get('/api/matcher/financing-products?includeInactive=true'),
+              window.msApi.get('/api/matcher/insurance-policies?includeInactive=true'),
+            ]);
+            this.catalogFin = f.items || [];
+            this.catalogIns = i.items || [];
+          } catch {}
+        },
+
+        async createFinancingProduct() {
+          this.err = ''; this.msg = '';
+          try {
+            await window.msApi.post('/api/matcher/financing-products', this.newFin);
+            this.msg = 'New financing product published.';
+            this.newFin.productName = '';
+            await this.loadCatalog();
+          } catch (e) { this.err = e.message; }
+        },
+
+        async createInsurancePolicy() {
+          this.err = ''; this.msg = '';
+          try {
+            await window.msApi.post('/api/matcher/insurance-policies', {
+              ...this.newIns,
+              premiumRules: { baseRatePct: this.newIns.baseRatePct },
+            });
+            this.msg = 'New insurance policy published.';
+            this.newIns.policyName = '';
+            await this.loadCatalog();
+          } catch (e) { this.err = e.message; }
+        },
+
+        async toggleProduct(kind, item) {
+          try {
+            const url = kind === 'fin' ? '/api/matcher/financing-products' : '/api/matcher/insurance-policies';
+            await window.msApi.patch(url, { id: item._id, active: !item.active });
+            await this.loadCatalog();
+          } catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

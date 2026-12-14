@@ -1,0 +1,304 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Insurance Coverage & Claim Lifecycle Manager" description="Compare insurance policies, request & accept partner quotes, manage renewal dates, and submit/track FNOL motor insurance claims." active="financing">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="insuranceHub()" x-init="load()">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Insurance Claim &amp; Coverage Lifecycle Manager</h1>
+        <p class="text-sm text-slate-500">Explore policy coverage &amp; exclusions, request and compare insurer quotations, manage renewals, and track FNOL claims.</p>
+      </div>
+      <button type="button" @click="triggerRenewals()" class="ein-btn ein-btn-secondary text-xs">Check Renewal Alerts</button>
+    </div>
+
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+
+    <div class="flex flex-wrap gap-2 mb-6 border-b border-slate-200/80 pb-3">
+      <button type="button" @click="tab = 'policies'" class="ein-btn text-xs" :class="tab === 'policies' ? 'ein-btn-primary' : 'ein-btn-ghost'">Policies &amp; Renewals (<span x-text="userPolicies.length"></span>)</button>
+      <button type="button" @click="tab = 'quotes'" class="ein-btn text-xs" :class="tab === 'quotes' ? 'ein-btn-primary' : 'ein-btn-ghost'">Insurance Quotes (<span x-text="quotes.length"></span>)</button>
+      <button type="button" @click="tab = 'claims'" class="ein-btn text-xs" :class="tab === 'claims' ? 'ein-btn-primary' : 'ein-btn-ghost'">FNOL &amp; Claims (<span x-text="claims.length"></span>)</button>
+    </div>
+
+    <!-- TAB 1: POLICIES & RENEWALS -->
+    <div x-show="tab === 'policies'" x-cloak class="space-y-6">
+      <div x-show="userPolicies.length > 0" class="space-y-3">
+        <h2 class="text-sm font-semibold text-slate-900">My Active Policies &amp; Renewal Dates</h2>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <template x-for="pol in userPolicies" :key="pol._id">
+            <div class="ein-card p-5 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="font-mono text-xs font-semibold text-slate-900" x-text="pol.policyNumber"></span>
+                <span class="ein-badge ein-badge-ok capitalize" x-text="pol.status"></span>
+              </div>
+              <p class="font-semibold text-sm text-slate-900" x-text="pol.planName + ' — ' + pol.providerName"></p>
+              <p class="text-xs text-slate-600" x-text="pol.vehicleLabel"></p>
+              <div class="flex flex-wrap gap-4 text-xs text-slate-500 pt-1">
+                <span>Premium: <strong class="text-slate-900" x-text="window.msFmt.bdt(pol.annualPremiumBdt)"></strong></span>
+                <span>Deductible: <strong class="text-slate-900" x-text="window.msFmt.bdt(pol.deductibleBdt)"></strong></span>
+                <span>Renewal: <strong class="text-slate-900" x-text="pol.renewalDate"></strong></span>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <div>
+        <h2 class="text-sm font-semibold text-slate-900 mb-3">Available Motor Insurance Policy Plans</h2>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <template x-for="plan in catalog" :key="plan.code">
+            <div class="ein-card p-5 flex flex-col justify-between space-y-4">
+              <div class="space-y-2">
+                <span class="ein-badge ein-badge-sim" x-text="plan.providerName"></span>
+                <h3 class="text-base font-semibold text-slate-900" x-text="plan.planName"></h3>
+                <p class="text-xs text-slate-500" x-text="'Duration: ' + plan.durationMonths + ' months · Deductible: ' + window.msFmt.bdt(plan.deductibleBdt) + ' · Base Rate: ' + plan.baseRatePct + '%'"></p>
+                <div class="pt-2">
+                  <p class="text-[11px] font-semibold text-emerald-800 mb-1">Coverage Included</p>
+                  <ul class="list-disc pl-4 text-xs text-slate-600 space-y-1">
+                    <template x-for="(c, i) in plan.coverageDetails" :key="i"><li x-text="c"></li></template>
+                  </ul>
+                </div>
+                <div class="pt-2">
+                  <p class="text-[11px] font-semibold text-red-700 mb-1">Key Exclusions</p>
+                  <ul class="list-disc pl-4 text-xs text-slate-500 space-y-1">
+                    <template x-for="(ex, i) in plan.exclusions" :key="i"><li x-text="ex"></li></template>
+                  </ul>
+                </div>
+              </div>
+              <button type="button" @click="quoteForm.coverageType = plan.coverageType; tab = 'quotes'" class="ein-btn ein-btn-primary text-xs w-full">Request Quote for This Plan</button>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: INSURANCE QUOTES -->
+    <div x-show="tab === 'quotes'" x-cloak class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <form @submit.prevent="submitQuote()" class="ein-card p-5 space-y-3 h-fit">
+        <h2 class="text-base font-semibold text-slate-900">Request Insurance Quote</h2>
+        <div x-show="myVehicles.length > 0">
+          <label class="block text-xs font-medium text-slate-700 mb-1">Select Registered Vehicle</label>
+          <select x-model="quoteForm.vehicleId" @change="onPickQuoteVehicle()" class="ein-input text-xs">
+            <option value="">Manual entry</option>
+            <template x-for="v in myVehicles" :key="v._id">
+              <option :value="v._id" x-text="v.year + ' ' + v.make + ' ' + v.model + ' (' + (v.registrationNumber || 'No Reg') + ')'"></option>
+            </template>
+          </select>
+        </div>
+        <input type="text" x-model="quoteForm.vehicleLabel" required placeholder="Vehicle (e.g. 2023 Toyota Crown)" class="ein-input text-xs" />
+        <div class="grid grid-cols-2 gap-2.5">
+          <input type="number" x-model.number="quoteForm.vehicleValue" required placeholder="Vehicle Value (৳)" class="ein-input text-xs" />
+          <input type="number" x-model.number="quoteForm.vehicleYear" required placeholder="Year" class="ein-input text-xs" />
+          <select x-model="quoteForm.coverageType" class="ein-input text-xs">
+            <option value="comprehensive">Comprehensive</option>
+            <option value="zero-dep">Zero-Depreciation</option>
+            <option value="third-party">Third-Party</option>
+          </select>
+          <input type="number" min="0" max="5" x-model.number="quoteForm.claimFreeYears" placeholder="Claim-Free Yrs" class="ein-input text-xs" />
+        </div>
+        <button type="submit" class="ein-btn ein-btn-primary text-xs w-full">Submit Quote Request</button>
+      </form>
+
+      <div class="lg:col-span-2 space-y-4">
+        <div x-show="quotes.length === 0" class="ein-card p-8 text-center text-xs text-slate-500">No quote requests yet.</div>
+        <template x-for="q in quotes" :key="q._id">
+          <div class="ein-card p-5 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span class="font-mono text-xs text-slate-500" x-text="q.quoteRef"></span>
+                <h3 class="text-sm font-semibold text-slate-900" x-text="q.vehicleLabel + ' (' + q.coverageType + ')'"></h3>
+              </div>
+              <span class="ein-badge capitalize" :class="q.status === 'accepted' ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="q.status"></span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <template x-for="off in (q.quotations || [])" :key="off.quotationId">
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 text-xs space-y-1.5">
+                  <p class="font-semibold text-slate-900" x-text="off.providerName + ' — ' + off.planName"></p>
+                  <p class="text-base font-bold text-slate-900 tabular-nums" x-text="window.msFmt.bdt(off.annualPremiumBdt) + ' / yr'"></p>
+                  <p class="text-slate-600" x-text="'Deductible: ' + window.msFmt.bdt(off.deductibleBdt) + ' · ' + off.durationMonths + ' mo'"></p>
+                  <p class="text-slate-500" x-text="off.coverageSummary"></p>
+                  <button type="button" x-show="q.status !== 'accepted'" @click="acceptQuote(q._id, off.quotationId)" class="ein-btn ein-btn-primary text-[11px] py-1 w-full mt-1">Accept &amp; Issue Policy</button>
+                </div>
+              </template>
+            </div>
+
+            <!-- Partner Add Quotation Form -->
+            <form x-show="['provider','admin'].includes($store.auth.user?.role) && q.status !== 'accepted'" @submit.prevent="addPartnerQuote(q)" class="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-200/70">
+              <input type="text" x-model="q._pPlan" placeholder="Plan Name" class="ein-input text-xs" required />
+              <input type="number" x-model.number="q._pPrem" placeholder="Annual Premium ৳" class="ein-input text-xs" required />
+              <input type="number" x-model.number="q._pDed" placeholder="Deductible ৳" class="ein-input text-xs" />
+              <button type="submit" class="ein-btn ein-btn-secondary text-xs">Submit Partner Quote</button>
+            </form>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- TAB 3: FNOL & CLAIMS -->
+    <div x-show="tab === 'claims'" x-cloak class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <form @submit.prevent="submitClaim()" class="ein-card p-5 space-y-3 h-fit">
+        <h2 class="text-base font-semibold text-slate-900">Initiate First Notice of Loss (FNOL)</h2>
+        <div x-show="userPolicies.length > 0">
+          <label class="block text-xs font-medium text-slate-700 mb-1">Select Active Policy</label>
+          <select x-model="claimForm.policyNumber" class="ein-input text-xs">
+            <option value="">Enter policy number manually</option>
+            <template x-for="p in userPolicies" :key="p._id">
+              <option :value="p.policyNumber" x-text="p.policyNumber + ' — ' + p.vehicleLabel"></option>
+            </template>
+          </select>
+        </div>
+        <input type="text" x-model="claimForm.policyNumber" required placeholder="Policy Number (e.g. POL-2026-...)" class="ein-input text-xs" />
+        <div class="grid grid-cols-2 gap-2.5">
+          <input type="date" x-model="claimForm.incidentDate" required class="ein-input text-xs" />
+          <select x-model="claimForm.incidentType" class="ein-input text-xs">
+            <option value="Collision">Collision</option>
+            <option value="Theft">Theft</option>
+            <option value="Flood / Storm">Flood / Storm</option>
+            <option value="Fire">Fire</option>
+            <option value="Third-Party Damage">Third-Party Damage</option>
+          </select>
+        </div>
+        <input type="text" x-model="claimForm.incidentLocation" required placeholder="Incident location (e.g. Banani Flyover, Dhaka)" class="ein-input text-xs" />
+        <input type="number" x-model.number="claimForm.estimatedDamageBdt" placeholder="Estimated Repair Cost (৳)" class="ein-input text-xs" />
+        <textarea x-model="claimForm.incidentDescription" rows="3" required placeholder="Describe what happened..." class="ein-input text-xs"></textarea>
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Upload Damage Photo / GD Copy (JPG/PNG/PDF)</label>
+          <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" @change="onClaimFile($event)" class="text-xs text-slate-600 w-full" />
+        </div>
+        <button type="submit" class="ein-btn ein-btn-primary text-xs w-full">Submit FNOL Claim</button>
+      </form>
+
+      <div class="lg:col-span-2 space-y-4">
+        <div x-show="claims.length === 0" class="ein-card p-8 text-center text-xs text-slate-500">No insurance claims submitted yet.</div>
+        <template x-for="c in claims" :key="c._id">
+          <div class="ein-card p-5 space-y-3">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <span class="font-mono text-xs font-semibold text-slate-900" x-text="c.claimNumber"></span>
+                <h3 class="text-sm font-semibold text-slate-900" x-text="c.incidentType + ' — Policy ' + c.policyNumber"></h3>
+                <p class="text-xs text-slate-500" x-text="c.incidentDate + ' · ' + (c.incidentLocation || '') + ' · Est: ' + window.msFmt.bdt(c.estimatedDamageBdt)"></p>
+              </div>
+              <span class="ein-badge" :class="['Approved','Closed'].includes(c.status) ? 'ein-badge-ok' : (c.status === 'Rejected' ? 'ein-badge-err' : 'ein-badge-warn')" x-text="c.status"></span>
+            </div>
+            <p class="text-xs text-slate-700" x-text="c.incidentDescription"></p>
+            <p x-show="c.reviewerRemarks" class="text-xs text-slate-700 bg-slate-50 p-2.5 rounded-lg border border-slate-200/70">
+              <strong>Reviewer Remarks:</strong> <span x-text="c.reviewerRemarks"></span>
+              <span x-show="c.approvedSettlementBdt" class="ml-2 font-semibold text-emerald-700" x-text="'Approved Settlement: ' + window.msFmt.bdt(c.approvedSettlementBdt)"></span>
+            </p>
+            <!-- Admin / Partner Claim Review -->
+            <form x-show="['admin','provider'].includes($store.auth.user?.role)" @submit.prevent="reviewClaim(c)" class="grid grid-cols-1 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-200/70">
+              <select x-model="c._nextStatus" class="ein-input text-xs">
+                <template x-for="st in claimStages" :key="st"><option :value="st" x-text="st"></option></template>
+              </select>
+              <input type="text" x-model="c._remarks" placeholder="Reviewer remarks..." class="ein-input text-xs" />
+              <input type="number" x-model.number="c._settlement" placeholder="Settlement ৳" class="ein-input text-xs" />
+              <button type="submit" class="ein-btn ein-btn-primary text-xs">Update Claim</button>
+            </form>
+          </div>
+        </template>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    function insuranceHub() {
+      return {
+        tab: 'policies',
+        err: '',
+        msg: '',
+        catalog: [],
+        userPolicies: [],
+        quotes: [],
+        claims: [],
+        claimStages: [],
+        myVehicles: [],
+        claimDoc: null,
+        quoteForm: { vehicleId: '', vehicleLabel: '', vehicleValue: 3500000, vehicleYear: 2022, coverageType: 'comprehensive', claimFreeYears: 1 },
+        claimForm: { policyNumber: '', incidentDate: new Date().toISOString().split('T')[0], incidentType: 'Collision', incidentLocation: '', estimatedDamageBdt: 45000, incidentDescription: '' },
+        async load() {
+          this.err = '';
+          try {
+            const pol = await window.msApi.get('/api/insurance/policies');
+            this.catalog = pol.catalog || [];
+            this.userPolicies = pol.userPolicies || [];
+            try {
+              const [q, c, v] = await Promise.all([
+                window.msApi.get('/api/insurance/quotes'),
+                window.msApi.get('/api/insurance/claims'),
+                window.msApi.get('/api/vehicles'),
+              ]);
+              this.quotes = q.items || [];
+              this.claims = (c.items || []).map((x) => ({ ...x, _nextStatus: x.status, _remarks: x.reviewerRemarks || '', _settlement: x.approvedSettlementBdt || '' }));
+              this.claimStages = c.stages || [];
+              this.myVehicles = v.items || [];
+            } catch {}
+          } catch (e) { this.err = e.message; }
+        },
+        onPickQuoteVehicle() {
+          const v = this.myVehicles.find((x) => x._id === this.quoteForm.vehicleId);
+          if (v) {
+            this.quoteForm.vehicleLabel = `${v.year} ${v.make} ${v.model} (${v.registrationNumber || 'No Reg'})`;
+            this.quoteForm.vehicleYear = v.year;
+          }
+        },
+        onClaimFile(ev) {
+          const f = ev.target.files?.[0];
+          if (!f) { this.claimDoc = null; return; }
+          const reader = new FileReader();
+          reader.onload = () => { this.claimDoc = { fileName: f.name, mimeType: f.type, sizeBytes: f.size, category: 'damage_photo', dataUrl: reader.result }; };
+          reader.readAsDataURL(f);
+        },
+        async submitQuote() {
+          this.err = ''; this.msg = '';
+          try {
+            const res = await window.msApi.post('/api/insurance/quotes', this.quoteForm);
+            this.msg = `Quote request ${res.item.quoteRef} submitted.`;
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async addPartnerQuote(q) {
+          this.err = ''; this.msg = '';
+          try {
+            await window.msApi.patch('/api/insurance/quotes', { id: q._id, action: 'add_quotation', planName: q._pPlan, annualPremiumBdt: q._pPrem, deductibleBdt: q._pDed || 5000 });
+            this.msg = 'Partner quotation submitted.';
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async acceptQuote(quoteId, quotationId) {
+          this.err = ''; this.msg = '';
+          try {
+            const res = await window.msApi.patch('/api/insurance/quotes', { id: quoteId, action: 'accept_quotation', quotationId });
+            this.msg = `Policy ${res.policy?.policyNumber} issued!`;
+            this.tab = 'policies';
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async submitClaim() {
+          this.err = ''; this.msg = '';
+          try {
+            const res = await window.msApi.post('/api/insurance/claims', { ...this.claimForm, documents: this.claimDoc ? [this.claimDoc] : [] });
+            this.msg = `FNOL Claim ${res.item.claimNumber} registered and queued for review.`;
+            this.claimForm.incidentDescription = '';
+            this.claimDoc = null;
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async reviewClaim(c) {
+          this.err = ''; this.msg = '';
+          try {
+            await window.msApi.patch('/api/insurance/claims', { id: c._id, action: 'update_status', status: c._nextStatus, remarks: c._remarks, approvedSettlementBdt: c._settlement });
+            this.msg = `Claim ${c.claimNumber} updated to ${c._nextStatus} & policyholder notified.`;
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async triggerRenewals() {
+          this.err = ''; this.msg = '';
+          try {
+            const res = await window.msApi.post('/api/insurance/policies', { scanAll: true });
+            this.msg = `Scanned ${res.scanned} active policy(ies); dispatched ${res.notifiedCount} renewal reminder(s).`;
+          } catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

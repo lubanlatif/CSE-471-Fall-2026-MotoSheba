@@ -1,0 +1,268 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Vehicle-Backed Loan Origination" description="Apply for financing against your registered vehicle with independent ownership verification, encumbrance checklist, and structured lender handoff." active="financing" robots="noindex,nofollow">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="vehicleLoans()" x-init="load()">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Vehicle-Backed Loan Origination Protocol</h1>
+        <p class="text-sm text-slate-500">Reuse your registered MotoSheba vehicle records, complete the encumbrance checklist, and track independent ownership &amp; valuation verification.</p>
+      </div>
+      <a href="/vehicle-passport" class="ein-btn ein-btn-secondary text-xs">My Registered Vehicles</a>
+    </div>
+
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Application Form -->
+      <form @submit.prevent="submitLoan(false)" class="ein-card p-5 space-y-3.5 h-fit">
+        <h2 class="text-base font-semibold text-slate-900">Apply for Vehicle-Backed Loan</h2>
+        <div x-show="myVehicles.length > 0">
+          <label class="block text-xs font-medium text-slate-700 mb-1">Select Registered Vehicle (Reuse Record)</label>
+          <select x-model="form.vehicleId" @change="onPickVehicle()" class="ein-input text-xs">
+            <option value="">Manual entry</option>
+            <template x-for="v in myVehicles" :key="v._id">
+              <option :value="v._id" x-text="v.year + ' ' + v.make + ' ' + v.model + ' (' + (v.registrationNumber || 'No Reg') + ')'"></option>
+            </template>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Registration #</label>
+            <input type="text" x-model="form.registrationNumber" required placeholder="DHAKA METRO-GA-..." class="ein-input text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Chassis #</label>
+            <input type="text" x-model="form.chassisNo" placeholder="AZSH20-..." class="ein-input text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Make / Model</label>
+            <input type="text" x-model="form.make" required placeholder="Toyota" class="ein-input text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Model &amp; Year</label>
+            <input type="text" x-model="form.model" required placeholder="Crown RS" class="ein-input text-xs" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Requested Loan (৳)</label>
+            <input type="number" min="50000" x-model.number="form.requestedAmount" required class="ein-input text-xs" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-700 mb-1">Self-Estimated Value (৳)</label>
+            <input type="number" min="100000" x-model.number="form.declaredEstimatedValueBdt" class="ein-input text-xs" />
+          </div>
+        </div>
+
+        <!-- Encumbrance Checklist -->
+        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2 text-xs">
+          <p class="font-semibold text-slate-900">Encumbrance &amp; Ownership Restriction Checklist</p>
+          <label class="flex items-center gap-2"><input type="checkbox" x-model="form.encumbranceChecklist.hasExistingBankLoan" /> Existing bank loan on this vehicle</label>
+          <label class="flex items-center gap-2"><input type="checkbox" x-model="form.encumbranceChecklist.hasHypothecationOnBrta" /> Hypothecation recorded on BRTA Blue Book</label>
+          <label class="flex items-center gap-2"><input type="checkbox" x-model="form.encumbranceChecklist.hasPendingLegalDispute" /> Pending legal/court dispute</label>
+          <label class="flex items-center gap-2"><input type="checkbox" x-model="form.encumbranceChecklist.hasUnpaidTaxOrFitnessDues" /> Unpaid BRTA tax token / fitness dues</label>
+          <label class="flex items-center gap-2"><input type="checkbox" x-model="form.encumbranceChecklist.applicantDeclarationConfirmed" required /> I declare submitted info is accurate (subject to independent verification)</label>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-slate-700 mb-1">Attach BRTA Registration / NID (PDF/JPG/PNG)</label>
+          <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" @change="onFileSelect($event)" class="text-xs text-slate-600 w-full" />
+        </div>
+
+        <div class="flex gap-2">
+          <button type="button" @click="submitLoan(true)" :disabled="submitting" class="ein-btn ein-btn-secondary text-xs flex-1">Save Draft</button>
+          <button type="submit" :disabled="submitting" class="ein-btn ein-btn-primary text-xs flex-1">Submit Request</button>
+        </div>
+      </form>
+
+      <!-- Applications List + Verification & Lender Handoff -->
+      <div class="lg:col-span-2 space-y-4">
+        <div x-show="loading" class="ein-card p-8 text-center text-xs text-slate-500">Loading loan applications...</div>
+        <div x-show="!loading && items.length === 0" x-cloak class="ein-card p-8 text-center text-xs text-slate-500">No vehicle-backed loan applications yet.</div>
+
+        <template x-for="loan in items" :key="loan._id">
+          <div class="ein-card p-5 space-y-3">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <span class="font-mono text-xs text-slate-500" x-text="loan.applicationRef"></span>
+                <h3 class="text-base font-semibold text-slate-900" x-text="(loan.submittedVehicleInfo?.year || '') + ' ' + (loan.submittedVehicleInfo?.make || '') + ' ' + (loan.submittedVehicleInfo?.model || '') + ' — ' + window.msFmt.bdt(loan.requestedAmount)"></h3>
+                <p class="text-xs text-slate-500" x-text="'Reg: ' + (loan.submittedVehicleInfo?.registrationNumber || 'N/A') + ' · Applicant: ' + loan.ownerName"></p>
+              </div>
+              <span class="ein-badge" :class="['Approved','Completed'].includes(loan.status) ? 'ein-badge-ok' : (loan.status === 'Rejected' ? 'ein-badge-err' : 'ein-badge-warn')" x-text="loan.status"></span>
+            </div>
+
+            <!-- Clear Distinction: Applicant-Submitted vs Independently Verified -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div class="p-3 rounded-xl bg-amber-50/50 border border-amber-200/70">
+                <p class="font-semibold text-amber-900 mb-1">Applicant-Submitted (Unverified)</p>
+                <p class="text-slate-700" x-text="'Declared Owner: ' + (loan.submittedVehicleInfo?.declaredOwnerName || '—')"></p>
+                <p class="text-slate-700" x-text="'Self-Estimated Value: ' + window.msFmt.bdt(loan.submittedVehicleInfo?.declaredEstimatedValueBdt || 0)"></p>
+              </div>
+              <div class="p-3 rounded-xl border" :class="loan.verifiedVehicleInfo?.ownershipVerified ? 'bg-emerald-50/60 border-emerald-200' : 'bg-slate-50 border-slate-200'">
+                <p class="font-semibold mb-1" :class="loan.verifiedVehicleInfo?.ownershipVerified ? 'text-emerald-900' : 'text-slate-700'" x-text="loan.verifiedVehicleInfo?.ownershipVerified ? 'Independently Verified ✓' : 'Independent Verification Pending'"></p>
+                <p class="text-slate-700" x-text="'BRTA Status: ' + (loan.verifiedVehicleInfo?.brtaMatchStatus || 'pending')"></p>
+                <p class="text-slate-700" x-text="'Verified Valuation: ' + (loan.verifiedVehicleInfo?.independentValuationBdt ? window.msFmt.bdt(loan.verifiedVehicleInfo.independentValuationBdt) : 'Not appraised yet')"></p>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-200/70">
+              <button type="button" @click="inspectLoan(loan._id)" class="ein-btn ein-btn-secondary text-xs py-1">Lender Handoff &amp; Verification</button>
+              <button type="button" x-show="loan.status === 'Draft' && loan.ownerId === $store.auth.user?.id" @click="submitDraft(loan._id)" class="ein-btn ein-btn-primary text-xs py-1">Submit Draft</button>
+            </div>
+
+            <!-- Expanded Verification & Lender Handoff Summary -->
+            <div x-show="selected?._id === loan._id" x-cloak class="mt-3 pt-3 border-t border-slate-200 space-y-4">
+              <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
+                <p class="font-semibold text-slate-900">Structured Lender Handoff Summary</p>
+                <p x-text="'Requested: ' + window.msFmt.bdt(handoff?.requestedFinancing?.amountBdt) + ' for ' + (handoff?.requestedFinancing?.tenureMonths || 36) + ' mo'"></p>
+                <p x-text="'Computed LTV on Verified Valuation: ' + (handoff?.independentVerification?.computedLtvOnVerifiedValuationPct ? handoff.independentVerification.computedLtvOnVerifiedValuationPct + '%' : 'Awaiting independent appraisal')"></p>
+                <p x-text="'Encumbrance Verified Clear: ' + (handoff?.independentVerification?.encumbranceVerifiedClear ? 'Yes' : 'No / Pending')"></p>
+              </div>
+
+              <!-- Admin / Lender Verification Controls -->
+              <template x-if="['admin','provider'].includes($store.auth.user?.role)">
+                <div class="space-y-3">
+                  <form @submit.prevent="verifyOwnership(loan._id)" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+                    <p class="font-semibold text-slate-900">Independent Ownership &amp; Valuation Verification</p>
+                    <div class="flex flex-wrap gap-4">
+                      <label class="flex items-center gap-1.5"><input type="checkbox" x-model="verForm.brtaRegistryChecked" /> BRTA Registry Matched</label>
+                      <label class="flex items-center gap-1.5"><input type="checkbox" x-model="verForm.nidMatched" /> NID Matched</label>
+                      <label class="flex items-center gap-1.5"><input type="checkbox" x-model="verForm.encumbranceVerifiedClear" /> Encumbrance Clear</label>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <input type="number" x-model.number="verForm.independentValuationBdt" placeholder="Independent Valuation (৳)" class="ein-input text-xs" />
+                      <input type="text" x-model="verForm.verifierNotes" placeholder="Verification notes..." class="ein-input text-xs" />
+                      <button type="submit" class="ein-btn ein-btn-secondary text-xs">Save Verification</button>
+                    </div>
+                  </form>
+
+                  <form @submit.prevent="reviewStatus(loan._id)" class="grid grid-cols-1 sm:grid-cols-4 gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+                    <select x-model="reviewForm.status" class="ein-input text-xs">
+                      <template x-for="st in statuses" :key="st"><option :value="st" x-text="st"></option></template>
+                    </select>
+                    <input type="text" x-model="reviewForm.remarks" placeholder="Lender / Admin remarks..." class="ein-input text-xs sm:col-span-2" />
+                    <button type="submit" class="ein-btn ein-btn-primary text-xs">Update Status</button>
+                  </form>
+                </div>
+              </template>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    function vehicleLoans() {
+      return {
+        loading: true,
+        submitting: false,
+        err: '',
+        msg: '',
+        statuses: [],
+        items: [],
+        myVehicles: [],
+        selected: null,
+        handoff: null,
+        pendingDoc: null,
+        form: {
+          vehicleId: '',
+          registrationNumber: '',
+          chassisNo: '',
+          make: '',
+          model: '',
+          year: 2022,
+          requestedAmount: 1500000,
+          declaredEstimatedValueBdt: 3500000,
+          tenureMonths: 36,
+          encumbranceChecklist: {
+            hasExistingBankLoan: false,
+            hasHypothecationOnBrta: false,
+            hasPendingLegalDispute: false,
+            hasUnpaidTaxOrFitnessDues: false,
+            applicantDeclarationConfirmed: true,
+          },
+        },
+        verForm: { brtaRegistryChecked: true, nidMatched: true, encumbranceVerifiedClear: true, independentValuationBdt: 3200000, verifierNotes: '' },
+        reviewForm: { status: 'Ownership Verification', remarks: '' },
+        async load() {
+          this.loading = true; this.err = '';
+          try {
+            const d = await window.msApi.get('/api/vehicle-loans');
+            this.items = d.items || [];
+            this.statuses = d.statuses || [];
+            try {
+              const v = await window.msApi.get('/api/vehicles');
+              this.myVehicles = v.items || [];
+            } catch {}
+          } catch (e) { this.err = e.message; }
+          finally { this.loading = false; }
+        },
+        onPickVehicle() {
+          const v = this.myVehicles.find((x) => x._id === this.form.vehicleId);
+          if (!v) return;
+          this.form.registrationNumber = v.registrationNumber || '';
+          this.form.chassisNo = v.chassisNo || '';
+          this.form.make = v.make || '';
+          this.form.model = v.model || '';
+          this.form.year = v.year || 2022;
+        },
+        onFileSelect(ev) {
+          const f = ev.target.files?.[0];
+          if (!f) { this.pendingDoc = null; return; }
+          const reader = new FileReader();
+          reader.onload = () => {
+            this.pendingDoc = { fileName: f.name, mimeType: f.type, sizeBytes: f.size, category: 'brta_ownership', dataUrl: reader.result };
+          };
+          reader.readAsDataURL(f);
+        },
+        async submitLoan(saveAsDraft) {
+          this.err = ''; this.msg = ''; this.submitting = true;
+          try {
+            const payload = { ...this.form, saveAsDraft, documents: this.pendingDoc ? [this.pendingDoc] : [] };
+            const res = await window.msApi.post('/api/vehicle-loans', payload);
+            this.msg = `Loan application ${res.item.applicationRef} created (${res.item.status}).`;
+            this.pendingDoc = null;
+            await this.load();
+          } catch (e) { this.err = e.message; }
+          finally { this.submitting = false; }
+        },
+        async inspectLoan(id) {
+          if (this.selected?._id === id) { this.selected = null; return; }
+          try {
+            const d = await window.msApi.get('/api/vehicle-loans/' + id);
+            this.selected = d.item;
+            this.handoff = d.lenderHandoffSummary;
+            this.reviewForm.status = d.item.status;
+          } catch (e) { this.err = e.message; }
+        },
+        async submitDraft(id) {
+          try {
+            await window.msApi.patch('/api/vehicle-loans/' + id, { action: 'submit' });
+            this.msg = 'Loan draft submitted.';
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async verifyOwnership(id) {
+          this.err = ''; this.msg = '';
+          try {
+            const d = await window.msApi.patch('/api/vehicle-loans/' + id, { action: 'verify_ownership', ...this.verForm });
+            this.handoff = d.lenderHandoffSummary;
+            this.msg = 'Independent ownership verification updated.';
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async reviewStatus(id) {
+          this.err = ''; this.msg = '';
+          try {
+            await window.msApi.patch('/api/vehicle-loans/' + id, { action: 'review_status', ...this.reviewForm });
+            this.msg = `Loan status updated to ${this.reviewForm.status} & owner notified.`;
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

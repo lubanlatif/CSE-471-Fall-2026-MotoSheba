@@ -392,3 +392,53 @@ When testing checkout on `/payments` (or deposits/subscriptions/insurance premiu
 > - Loan EMI and insurance figures are computed deterministically on the server with explicit formulas and assumptions.
 > - Simulated lenders and insurers are labeled as simulations across every UI view.
 > - AI document extraction and cross-check flags are labeled **"For human review"** only and never presented as official credit scores, approvals, or verified ownership proofs.
+
+---
+
+## 8. Module 2 Implementation — Member A & Member B
+
+### Feature A (Member A) — Rule-Based Financing & Insurance Matcher (`/matcher`)
+- **Backend Service:** `lib/matcher-member-a.js` — Deterministic, server-side financing & insurance matching engine for the Bangladesh automotive market (BDT ৳).
+- **Financing Matching Algorithm:**
+  - Evaluates saved/supplied private financial profile (`monthlyIncome`, `employmentType`, `employmentYears`, `existingMonthlyObligations`, `availableDownPayment`, `preferredTenureMonths`, `creditCategory`) against existing marketplace listings (`listings`), registered vehicles (`vehicles`), or custom vehicle specs.
+  - Transparent 100-point scoring breakdown: **Income eligibility (25)**, **Down payment eligibility (20)**, **Vehicle eligibility (20)**, **Debt affordability / DTI (20)**, **Tenure compatibility (15)**.
+  - Classifies every product as **`Eligible`**, **`Potentially Eligible`**, or **`Not Eligible`** with explicit reasons, warnings, rejection explanations, and a mandatory non-approval disclaimer.
+- **Insurance Matching Algorithm:**
+  - Computes estimated annual premiums using configurable database rules (`baseRatePct`, age loading, engine CC tiers, commercial loading, No-Claim Bonus, 15% Bangladesh VAT, ৳500 stamp duty).
+  - Supports side-by-side comparison of up to 3 policies in `/matcher`.
+- **New Collections:** `financialProfiles`, `financingProducts`, `insurancePolicies`, `matchingResults` (seeded with 6 sample BD financing products and 6 sample BD insurance policies via `npm run seed`, clearly labeled `isSampleData: true`).
+- **API Endpoints:**
+  - `GET/POST /api/matcher/profile` — Private user financial profile (auth required, user-scoped).
+  - `GET/POST/PATCH /api/matcher/financing-products` — Configurable financing products (`POST`/`PATCH` restricted to `provider`/`admin`).
+  - `GET/POST/PATCH /api/matcher/insurance-policies` — Configurable insurance policies (`POST`/`PATCH` restricted to `provider`/`admin`).
+  - `POST /api/matcher/evaluate` — Runs financing and/or insurance matching and saves snapshot to `matchingResults`.
+  - `GET/DELETE /api/matcher/history` — User matching history (and admin review with `?all=true`).
+
+### Feature B (Member B) — Standardized 150-Point Digital Inspection & History Exporter (`/digital-inspection`)
+- **Backend Services:** `lib/inspection-member-b.js` (150-point checklist catalog, summary engine, vehicle history compiler, historical comparison) and `lib/inspection-pdf-member-b.js` (multi-page PDFKit exporter).
+- **150-Point Standardized Checklist:** Exactly **150** configurable items across **12 categories** (Exterior Body & Paint, Interior & Cabin, Engine & Mechanical, Transmission & Drivetrain, Braking System, Suspension & Steering, Electrical & Electronics, Tires & Wheels, Safety Equipment, Documents & Registration, Chassis & Structural Condition, Cooling & Exhaust Systems).
+- **Strict Integrity Rules:**
+  - Every item initializes to `Not Inspected` (never artificially marked `Passed`).
+  - Inspection completion percentage is reported separately from observed condition findings; the engine never auto-classifies a vehicle as safe or unsafe.
+  - Submitted inspections (`status: 'submitted'`) are locked against edits (`HTTP 409`).
+  - Integrated vehicle history pulls from `vehicles`, `serviceRecords`, `vehicleInspections`, `digitalInspections`, `bookings`, and `aiFlags`, explicitly displaying **"No recorded information available"** for missing sections.
+- **Downloadable Multi-Page PDF Report:**
+  - Page 1: Vehicle Overview, MotoSheba branding, Report ID, Verification Code, Inspector info, Completion vs. Condition summary.
+  - Page 2: 12-Category Breakdown Table & Critical Findings.
+  - Page 3+: All 150 checklist items with individual statuses and notes.
+  - Final Section: Integrated Vehicle History, Data Sources, Generation Timestamp, Version, and Disclaimer.
+- **New Collections:** `inspectionTemplates`, `digitalInspections`, `inspectionReports`.
+- **API Endpoints:**
+  - `GET /api/digital-inspections/template` — Active 150-point inspection template.
+  - `GET/POST /api/digital-inspections` — List inspections (RBAC + public passport gated) and create draft (`garage`/`admin` only).
+  - `GET/PATCH /api/digital-inspections/:id` — Fetch inspection + compiled vehicle history; save draft or submit/lock (`garage`/`admin` only).
+  - `GET/POST /api/digital-inspections/reports` — List/compare (`?compareIds=id1,id2`) reports and generate versioned snapshots.
+  - `GET /api/digital-inspections/export-pdf?inspectionId=...` — Generates and downloads the `application/pdf` condition report.
+
+### Running Automated Tests
+```bash
+node --test test/matcher-member-a.test.js test/inspection-member-b.test.js test/vehicle-document-member-c.test.js
+```
+
+### AI / External API Usage Disclosure
+- **Feature A (Matcher)** and **Feature B (150-Point Inspection & PDF Exporter)** use **100% deterministic, rule-based server-side logic** and `pdfkit` for PDF generation. No external AI APIs are used to calculate EMI, eligibility scores, insurance premiums, or inspection summaries. All sample lender and insurer products are clearly labeled as sample demonstration data.

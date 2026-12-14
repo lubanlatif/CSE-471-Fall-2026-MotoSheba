@@ -22,6 +22,9 @@ import AppLayout from '../layouts/AppLayout.astro';
         <div>
           <label class="block text-xs font-medium text-slate-700 mb-1.5">Purpose</label>
           <select x-model="form.purpose" class="ein-input">
+            <option value="appointment_deposit">Garage Appointment Deposit</option>
+            <option value="service_invoice">Garage Service Invoice Settlement</option>
+            <option value="spare_parts">Spare Parts Purchase</option>
             <option value="reservation_deposit">Vehicle Reservation Deposit</option>
             <option value="garage_booking">Garage Inspection / Service</option>
             <option value="insurance_premium">Motor Insurance Premium</option>
@@ -65,6 +68,7 @@ import AppLayout from '../layouts/AppLayout.astro';
             <th class="p-4">Method / Trx ID</th>
             <th class="p-4">Status</th>
             <th class="p-4">Date</th>
+            <th class="p-4">Receipt / Action</th>
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-200/70">
@@ -73,18 +77,47 @@ import AppLayout from '../layouts/AppLayout.astro';
               <td class="p-4 font-mono text-slate-900" x-text="p.invoiceNumber"></td>
               <td class="p-4">
                 <p class="font-medium text-slate-900" x-text="p.title"></p>
-                <p class="text-[11px] text-slate-500 capitalize" x-text="p.purpose.replace('_', ' ')"></p>
+                <p class="text-[11px] text-slate-500 capitalize" x-text="p.purpose.replace(/_/g, ' ')"></p>
               </td>
               <td class="p-4 font-semibold tabular-nums text-slate-900" x-text="window.msFmt.bdt(p.amount)"></td>
               <td class="p-4 text-slate-600" x-text="(p.paymentMethod || 'PayStation') + (p.trxId ? ' · ' + p.trxId : '')"></td>
               <td class="p-4">
-                <span class="ein-badge capitalize" :class="p.status === 'paid' ? 'ein-badge-ok' : (p.status === 'failed' || p.status === 'cancelled' ? 'ein-badge-err' : 'ein-badge-warn')" x-text="p.status"></span>
+                <span class="ein-badge capitalize" :class="p.status === 'paid' ? 'ein-badge-ok' : (p.status === 'failed' || p.status === 'cancelled' || p.status === 'refunded' ? 'ein-badge-err' : 'ein-badge-warn')" x-text="p.status"></span>
               </td>
               <td class="p-4 text-slate-500 whitespace-nowrap" x-text="window.msFmt.datetime(p.createdAt)"></td>
+              <td class="p-4 flex gap-1.5">
+                <button type="button" @click="viewReceipt(p.invoiceNumber)" class="ein-btn ein-btn-secondary text-[11px] py-1">Receipt</button>
+                <button type="button" x-show="p.status === 'paid' && ['admin','garage'].includes($store.auth.user?.role)" @click="refundTx(p.invoiceNumber)" class="ein-btn ein-btn-ghost text-[11px] py-1 text-red-700">Refund</button>
+              </td>
             </tr>
           </template>
         </tbody>
       </table>
+    </div>
+
+    <!-- Transaction Receipt Modal -->
+    <div x-show="receipt" x-cloak class="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4" @click.self="receipt = null">
+      <div class="ein-card max-w-md w-full p-6 bg-white space-y-3 text-xs">
+        <div class="flex items-center justify-between border-b border-slate-200 pb-3">
+          <div>
+            <p class="font-semibold text-base text-slate-900">MotoSheba Payment Receipt</p>
+            <p class="font-mono text-slate-500" x-text="receipt?.receiptNumber"></p>
+          </div>
+          <span class="ein-badge ein-badge-ok capitalize" x-text="receipt?.status"></span>
+        </div>
+        <div class="space-y-1.5 text-slate-700">
+          <p><strong>Invoice:</strong> <span class="font-mono" x-text="receipt?.invoiceNumber"></span></p>
+          <p><strong>Trx ID:</strong> <span class="font-mono" x-text="receipt?.trxId"></span></p>
+          <p><strong>Gateway:</strong> <span x-text="receipt?.gateway + ' (' + (receipt?.mode || '') + ')'"></span></p>
+          <p><strong>Description:</strong> <span x-text="receipt?.title"></span></p>
+          <p><strong>Payer:</strong> <span x-text="(receipt?.payer?.name || '') + ' (' + (receipt?.payer?.email || '') + ')'"></span></p>
+          <p class="text-base font-bold text-slate-900 pt-2" x-text="'Amount Paid: ' + window.msFmt.bdt(receipt?.amount)"></p>
+        </div>
+        <div class="flex justify-end gap-2 pt-3 border-t border-slate-200">
+          <button type="button" onclick="window.print()" class="ein-btn ein-btn-secondary text-xs">Print</button>
+          <button type="button" @click="receipt = null" class="ein-btn ein-btn-primary text-xs">Close</button>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -92,6 +125,7 @@ import AppLayout from '../layouts/AppLayout.astro';
     function paymentsPage() {
       return {
         items: [],
+        receipt: null,
         mode: 'local_sandbox_simulator',
         submitting: false,
         err: '',
@@ -118,6 +152,21 @@ import AppLayout from '../layouts/AppLayout.astro';
             this.err = e.message;
             this.submitting = false;
           }
+        },
+        async viewReceipt(invoiceNumber) {
+          this.err = '';
+          try {
+            const d = await window.msApi.get('/api/payments/receipt?invoice=' + encodeURIComponent(invoiceNumber));
+            this.receipt = d.receipt;
+          } catch (e) { this.err = e.message; }
+        },
+        async refundTx(invoiceNumber) {
+          if (!confirm('Refund payment ' + invoiceNumber + '?')) return;
+          this.err = '';
+          try {
+            await window.msApi.post('/api/payments/refund', { invoiceNumber, reason: 'Admin/Garage initiated refund' });
+            await this.load();
+          } catch (e) { this.err = e.message; }
         },
       };
     }

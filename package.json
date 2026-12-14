@@ -17,6 +17,7 @@
     "jsonwebtoken": "^9.0.2",
     "mongodb": "^6.3.0",
     "pdfjs-dist": "^6.5.438",
+    "pdfkit": "^0.21.0",
     "tesseract.js": "^7.0.0",
     "tesseract.js-core": "^7.0.0"
   }

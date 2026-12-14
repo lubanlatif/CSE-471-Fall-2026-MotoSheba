@@ -1,0 +1,357 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Garage Workshop Management Portal" description="Dedicated role-based dashboard for workshop managers and mechanics: repair orders, job cards, labor & parts tracking, calendar schedule sync, and invoicing." active="garages" robots="noindex,nofollow">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="workshopPortal()" x-init="load()">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Garage Workshop Management Portal</h1>
+        <p class="text-sm text-slate-500">Manage incoming repair orders, assign mechanics, update vehicle job cards, sync Google Calendar schedules, and generate invoices.</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <a href="/garage-financing" class="ein-btn ein-btn-secondary text-xs">Garage Business Financing</a>
+        <a href="/garage-dashboard" class="ein-btn ein-btn-ghost text-xs">Legacy Bookings</a>
+      </div>
+    </div>
+
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+
+    <!-- Tabs -->
+    <div class="flex flex-wrap gap-2 mb-6 border-b border-slate-200/80 pb-3">
+      <button type="button" @click="tab = 'orders'" class="ein-btn text-xs" :class="tab === 'orders' ? 'ein-btn-primary' : 'ein-btn-ghost'">Repair Orders (<span x-text="orders.length"></span>)</button>
+      <button type="button" @click="tab = 'calendar'" class="ein-btn text-xs" :class="tab === 'calendar' ? 'ein-btn-primary' : 'ein-btn-ghost'">Calendar Schedule (<span x-text="appointments.length"></span>)</button>
+      <button type="button" @click="tab = 'invoices'" class="ein-btn text-xs" :class="tab === 'invoices' ? 'ein-btn-primary' : 'ein-btn-ghost'">Generated Invoices (<span x-text="invoices.length"></span>)</button>
+    </div>
+
+    <div x-show="loading" class="ein-card p-8 text-center text-sm text-slate-500">Loading workshop data...</div>
+
+    <!-- TAB 1: REPAIR ORDERS & JOB CARDS -->
+    <div x-show="!loading && tab === 'orders'" x-cloak class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="space-y-3">
+        <div x-show="orders.length === 0" class="ein-card p-6 text-center text-xs text-slate-500">No repair orders yet. Confirmed appointments appear here automatically.</div>
+        <template x-for="o in orders" :key="o._id">
+          <button
+            type="button"
+            @click="selectOrder(o._id)"
+            class="w-full text-left ein-card p-4 transition border"
+            :class="selected?.order?._id === o._id ? 'border-slate-900 ring-1 ring-slate-900' : 'border-slate-200/80 hover:border-slate-400'"
+          >
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="font-mono text-xs font-semibold text-slate-900" x-text="o.orderNumber"></span>
+              <span class="ein-badge text-[10px]" :class="['Completed','Delivered'].includes(o.status) ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="o.status"></span>
+            </div>
+            <p class="text-sm font-medium text-slate-900" x-text="o.vehicleInfo || 'Vehicle'"></p>
+            <p class="text-xs text-slate-500 mt-0.5" x-text="o.serviceName + ' · ' + o.customerName"></p>
+            <p class="text-[11px] text-slate-500 mt-1" x-text="'Tech: ' + (o.assignedMechanicName || 'Unassigned') + ' · Payment: ' + (o.paymentStatus || 'unpaid')"></p>
+          </button>
+        </template>
+      </div>
+
+      <!-- Selected Repair Order Detail & Job Card -->
+      <div class="lg:col-span-2">
+        <div x-show="!selected" class="ein-card p-10 text-center text-sm text-slate-500">Select a repair order on the left to manage its job card, labor hours, parts usage, internal notes, and invoice.</div>
+        <div x-show="selected" x-cloak class="ein-card p-6 space-y-6">
+          <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200/80 pb-4">
+            <div>
+              <span class="font-mono text-xs text-slate-500" x-text="selected?.order?.orderNumber"></span>
+              <h2 class="text-lg font-semibold text-slate-900" x-text="(selected?.order?.vehicleInfo || '') + ' — ' + (selected?.order?.serviceName || '')"></h2>
+              <p class="text-xs text-slate-500" x-text="'Customer: ' + (selected?.order?.customerName || '') + ' · Bay: ' + (selected?.order?.bayName || 'TBD') + ' · Mechanic: ' + (selected?.order?.assignedMechanicName || 'Unassigned')"></p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <span class="ein-badge" :class="['Completed','Delivered'].includes(selected?.order?.status) ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="selected?.order?.status"></span>
+              <span x-show="selected?.order?.managerReviewed" class="ein-badge ein-badge-ok">Manager Reviewed</span>
+            </div>
+          </div>
+
+          <!-- Status Progression & Mechanic Assignment -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <form @submit.prevent="updateStatus()" class="space-y-2 p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+              <label class="block text-xs font-medium text-slate-700">Advance Repair Order Status (Notifies Customer)</label>
+              <select x-model="statusForm.status" class="ein-input text-xs">
+                <template x-for="st in stages" :key="st">
+                  <option :value="st" x-text="st"></option>
+                </template>
+              </select>
+              <input type="text" x-model="statusForm.note" placeholder="Status update note..." class="ein-input text-xs" />
+              <button type="submit" class="ein-btn ein-btn-primary text-xs w-full">Update Status &amp; Notify</button>
+            </form>
+
+            <form @submit.prevent="assignMechanic()" class="space-y-2 p-3.5 rounded-xl bg-slate-50 border border-slate-200/70">
+              <label class="block text-xs font-medium text-slate-700">Assign Mechanic (Manager/Admin)</label>
+              <input type="text" x-model="assignForm.assignedMechanicName" placeholder="Mechanic full name" class="ein-input text-xs" required />
+              <div class="flex gap-2">
+                <button type="submit" class="ein-btn ein-btn-secondary text-xs flex-1">Assign Tech</button>
+                <button type="button" @click="managerReview()" class="ein-btn ein-btn-secondary text-xs flex-1">Approve Completed Work</button>
+              </div>
+              <button type="button" @click="generateInvoice()" class="ein-btn ein-btn-primary text-xs w-full">Generate Service Invoice</button>
+            </form>
+          </div>
+
+          <!-- Job Card Editor -->
+          <form @submit.prevent="saveJobCard()" class="space-y-3 border-t border-slate-200/70 pt-4">
+            <h3 class="text-sm font-semibold text-slate-900">Vehicle Job Card</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-[11px] text-slate-600 mb-1">Diagnosis Summary</label>
+                <textarea x-model="jobCardForm.diagnosisSummary" rows="2" class="ein-input text-xs" placeholder="OBD-II codes, root cause findings..."></textarea>
+              </div>
+              <div>
+                <label class="block text-[11px] text-slate-600 mb-1">Work Performed</label>
+                <textarea x-model="jobCardForm.workPerformed" rows="2" class="ein-input text-xs" placeholder="Detailed repairs completed..."></textarea>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-4">
+                <input type="number" x-model.number="jobCardForm.odometerKm" placeholder="Odometer (km)" class="ein-input text-xs w-36" />
+                <label class="inline-flex items-center gap-1.5 text-xs text-slate-700">
+                  <input type="checkbox" x-model="jobCardForm.qualityCheckPassed" class="rounded border-slate-300" />
+                  <span>Quality Check Passed</span>
+                </label>
+              </div>
+              <button type="submit" class="ein-btn ein-btn-secondary text-xs">Save Job Card</button>
+            </div>
+          </form>
+
+          <!-- Labor Hours & Spare Parts Tracking -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-200/70 pt-4">
+            <div class="space-y-2.5">
+              <h3 class="text-sm font-semibold text-slate-900">Labor Hours</h3>
+              <form @submit.prevent="addLabor()" class="grid grid-cols-3 gap-2">
+                <input type="text" x-model="laborForm.description" required placeholder="Task" class="ein-input text-xs col-span-3" />
+                <input type="number" step="0.25" min="0.25" x-model.number="laborForm.hours" required placeholder="Hrs" class="ein-input text-xs" />
+                <input type="number" min="100" x-model.number="laborForm.hourlyRate" required placeholder="Rate ৳" class="ein-input text-xs" />
+                <button type="submit" class="ein-btn ein-btn-secondary text-xs">Add</button>
+              </form>
+              <ul class="space-y-1 text-xs">
+                <template x-for="l in (selected?.laborRecords || [])" :key="l._id">
+                  <li class="flex justify-between p-2 rounded-lg bg-slate-50">
+                    <span x-text="l.description + ' (' + l.hours + 'h @ ' + window.msFmt.bdt(l.hourlyRate) + ')'"></span>
+                    <strong x-text="window.msFmt.bdt(l.totalCost)"></strong>
+                  </li>
+                </template>
+              </ul>
+            </div>
+
+            <div class="space-y-2.5">
+              <h3 class="text-sm font-semibold text-slate-900">Spare Parts &amp; Consumables</h3>
+              <form @submit.prevent="addPart()" class="grid grid-cols-3 gap-2">
+                <input type="text" x-model="partForm.partName" required placeholder="Part / Consumable" class="ein-input text-xs col-span-3" />
+                <input type="number" min="1" x-model.number="partForm.quantity" required placeholder="Qty" class="ein-input text-xs" />
+                <input type="number" min="0" x-model.number="partForm.unitPrice" required placeholder="Unit ৳" class="ein-input text-xs" />
+                <button type="submit" class="ein-btn ein-btn-secondary text-xs">Add</button>
+              </form>
+              <ul class="space-y-1 text-xs">
+                <template x-for="p in (selected?.partsUsage || [])" :key="p._id">
+                  <li class="flex justify-between p-2 rounded-lg bg-slate-50">
+                    <span x-text="p.partName + ' (x' + p.quantity + ')'"></span>
+                    <strong x-text="window.msFmt.bdt(p.totalCost)"></strong>
+                  </li>
+                </template>
+              </ul>
+            </div>
+          </div>
+
+          <!-- Internal Workshop Notes (Hidden from Customers) & Recommendations -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 border-t border-slate-200/70 pt-4">
+            <div class="space-y-2">
+              <h3 class="text-sm font-semibold text-slate-900">Internal Workshop Notes <span class="text-[11px] font-normal text-amber-700">(Hidden from customer)</span></h3>
+              <form @submit.prevent="addInternalNote()" class="flex gap-2">
+                <input type="text" x-model="internalNoteText" required placeholder="Add internal tech note..." class="ein-input text-xs flex-1" />
+                <button type="submit" class="ein-btn ein-btn-secondary text-xs">Add</button>
+              </form>
+              <ul class="space-y-1 text-xs">
+                <template x-for="(n, idx) in (selected?.order?.internalNotes || [])" :key="idx">
+                  <li class="p-2 rounded-lg bg-amber-50/70 border border-amber-200/60 text-amber-950" x-text="n.text + ' — ' + n.by"></li>
+                </template>
+              </ul>
+            </div>
+
+            <div class="space-y-2">
+              <h3 class="text-sm font-semibold text-slate-900">Service Recommendations</h3>
+              <form @submit.prevent="addRecommendation()" class="flex gap-2">
+                <input type="text" x-model="recText" required placeholder="e.g. Replace brake pads in 5,000 km" class="ein-input text-xs flex-1" />
+                <button type="submit" class="ein-btn ein-btn-secondary text-xs">Add</button>
+              </form>
+              <ul class="space-y-1 text-xs">
+                <template x-for="(r, idx) in (selected?.order?.serviceRecommendations || [])" :key="idx">
+                  <li class="p-2 rounded-lg bg-slate-50 border border-slate-200/70" x-text="r.text + ' (' + r.priority + ')'"></li>
+                </template>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: CALENDAR SCHEDULE & GOOGLE CALENDAR SYNC -->
+    <div x-show="!loading && tab === 'calendar'" x-cloak class="ein-card overflow-x-auto">
+      <div class="px-5 py-4 border-b border-slate-200/80 flex items-center justify-between">
+        <h2 class="text-sm font-semibold text-slate-900">Workshop Appointment Calendar &amp; Google Calendar Sync</h2>
+        <span class="ein-badge ein-badge-sim" x-text="'Calendar Adapter: ' + calendarMode"></span>
+      </div>
+      <div x-show="appointments.length === 0" class="p-8 text-center text-xs text-slate-500">No scheduled appointments yet.</div>
+      <table x-show="appointments.length > 0" class="w-full text-left text-xs">
+        <thead class="border-b border-slate-200/70 text-slate-500">
+          <tr>
+            <th class="p-4">Date &amp; Slot</th>
+            <th class="p-4">Customer &amp; Vehicle</th>
+            <th class="p-4">Bay / Mechanic</th>
+            <th class="p-4">Status</th>
+            <th class="p-4">Calendar Sync</th>
+            <th class="p-4">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200/70">
+          <template x-for="a in appointments" :key="a._id">
+            <tr>
+              <td class="p-4 font-medium text-slate-900" x-text="a.date + ' · ' + a.startTime + '-' + a.endTime"></td>
+              <td class="p-4">
+                <p class="font-medium text-slate-900" x-text="a.customerName"></p>
+                <p class="text-slate-500" x-text="a.vehicleInfo + ' · ' + a.serviceName"></p>
+              </td>
+              <td class="p-4 text-slate-600" x-text="(a.bayName || '—') + ' / ' + (a.mechanicName || '—')"></td>
+              <td class="p-4"><span class="ein-badge capitalize" :class="a.status === 'confirmed' ? 'ein-badge-ok' : (a.status === 'cancelled' ? 'ein-badge-err' : 'ein-badge-warn')" x-text="a.status"></span></td>
+              <td class="p-4">
+                <span class="ein-badge" :class="['synced','mock_synced'].includes(a.calendarSync?.status) ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="a.calendarSync?.status || 'pending'"></span>
+              </td>
+              <td class="p-4 flex gap-1.5">
+                <button type="button" @click="resyncAppointment(a._id)" class="ein-btn ein-btn-secondary text-[11px] py-1">Re-sync</button>
+                <button type="button" x-show="a.status !== 'cancelled'" @click="cancelAppointment(a._id)" class="ein-btn ein-btn-ghost text-[11px] py-1 text-red-700">Cancel</button>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- TAB 3: GENERATED INVOICES -->
+    <div x-show="!loading && tab === 'invoices'" x-cloak class="ein-card overflow-x-auto">
+      <div class="px-5 py-4 border-b border-slate-200/80"><h2 class="text-sm font-semibold text-slate-900">Service Invoices</h2></div>
+      <div x-show="invoices.length === 0" class="p-8 text-center text-xs text-slate-500">No invoices generated yet.</div>
+      <table x-show="invoices.length > 0" class="w-full text-left text-xs">
+        <thead class="border-b border-slate-200/70 text-slate-500">
+          <tr>
+            <th class="p-4">Invoice #</th>
+            <th class="p-4">Order / Vehicle</th>
+            <th class="p-4">Labor / Parts / VAT</th>
+            <th class="p-4">Grand Total</th>
+            <th class="p-4">Status</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200/70">
+          <template x-for="inv in invoices" :key="inv._id">
+            <tr>
+              <td class="p-4 font-mono text-slate-900" x-text="inv.invoiceNumber"></td>
+              <td class="p-4" x-text="inv.orderNumber + ' · ' + (inv.vehicleInfo || '')"></td>
+              <td class="p-4 text-slate-600" x-text="'Labor ' + window.msFmt.bdt(inv.laborTotal) + ' · Parts ' + window.msFmt.bdt(inv.partsTotal) + ' · VAT ' + window.msFmt.bdt(inv.vatAmount)"></td>
+              <td class="p-4 font-semibold text-slate-900" x-text="window.msFmt.bdt(inv.grandTotal)"></td>
+              <td class="p-4"><span class="ein-badge capitalize" :class="inv.status === 'paid' ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="inv.status"></span></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <script is:inline>
+    function workshopPortal() {
+      return {
+        tab: 'orders',
+        loading: true,
+        err: '',
+        msg: '',
+        stages: [],
+        orders: [],
+        appointments: [],
+        invoices: [],
+        calendarMode: 'mock_sandbox_adapter',
+        selected: null,
+        statusForm: { status: 'Accepted', note: '' },
+        assignForm: { assignedMechanicName: '' },
+        jobCardForm: { diagnosisSummary: '', workPerformed: '', odometerKm: '', qualityCheckPassed: false },
+        laborForm: { description: '', hours: 1, hourlyRate: 1200 },
+        partForm: { partName: '', quantity: 1, unitPrice: 1500 },
+        internalNoteText: '',
+        recText: '',
+        async load() {
+          this.loading = true; this.err = '';
+          try {
+            const [o, a, inv] = await Promise.all([
+              window.msApi.get('/api/workshop/orders'),
+              window.msApi.get('/api/appointments'),
+              window.msApi.get('/api/workshop/invoices'),
+            ]);
+            this.stages = o.stages || [];
+            this.orders = o.items || [];
+            this.appointments = a.items || [];
+            this.calendarMode = a.calendarConfig || 'mock_sandbox_adapter';
+            this.invoices = inv.items || [];
+            if (this.orders.length > 0 && !this.selected) {
+              await this.selectOrder(this.orders[0]._id);
+            }
+          } catch (e) { this.err = e.message; }
+          finally { this.loading = false; }
+        },
+        async selectOrder(id) {
+          this.err = '';
+          try {
+            const d = await window.msApi.get('/api/workshop/orders/' + id);
+            this.selected = d;
+            this.statusForm.status = d.order?.status || 'Pending';
+            this.assignForm.assignedMechanicName = d.order?.assignedMechanicName || '';
+            this.jobCardForm = {
+              diagnosisSummary: d.jobCard?.diagnosisSummary || '',
+              workPerformed: d.jobCard?.workPerformed || '',
+              odometerKm: d.jobCard?.odometerKm || '',
+              qualityCheckPassed: Boolean(d.jobCard?.qualityCheckPassed),
+            };
+          } catch (e) { this.err = e.message; }
+        },
+        async patchSelected(payload, successMsg) {
+          if (!this.selected?.order?._id) return;
+          this.err = ''; this.msg = '';
+          try {
+            const d = await window.msApi.patch('/api/workshop/orders/' + this.selected.order._id, payload);
+            this.selected = { ...this.selected, ...d };
+            this.msg = successMsg;
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        updateStatus() { return this.patchSelected({ action: 'update_status', ...this.statusForm }, 'Status updated & customer notified.'); },
+        assignMechanic() { return this.patchSelected({ action: 'assign', ...this.assignForm }, 'Mechanic assigned.'); },
+        managerReview() { return this.patchSelected({ action: 'manager_review', note: 'Approved by workshop manager.' }, 'Completed work reviewed & approved.'); },
+        saveJobCard() { return this.patchSelected({ action: 'update_job_card', ...this.jobCardForm }, 'Job card updated.'); },
+        async addLabor() { await this.patchSelected({ action: 'add_labor', ...this.laborForm }, 'Labor record added.'); this.laborForm.description = ''; },
+        async addPart() { await this.patchSelected({ action: 'add_part', ...this.partForm }, 'Part usage added.'); this.partForm.partName = ''; },
+        async addInternalNote() { await this.patchSelected({ action: 'add_internal_note', note: this.internalNoteText }, 'Internal note saved.'); this.internalNoteText = ''; },
+        async addRecommendation() { await this.patchSelected({ action: 'add_recommendation', recommendation: this.recText, priority: 'medium' }, 'Recommendation added.'); this.recText = ''; },
+        async generateInvoice() {
+          if (!this.selected?.order?._id) return;
+          this.err = ''; this.msg = '';
+          try {
+            const res = await window.msApi.post('/api/workshop/invoices', { repairOrderId: this.selected.order._id });
+            this.msg = `Invoice ${res.item.invoiceNumber} generated (${window.msFmt.bdt(res.item.grandTotal)}). Customer can now pay via PayStation.`;
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async resyncAppointment(id) {
+          this.err = ''; this.msg = '';
+          try {
+            const res = await window.msApi.patch('/api/appointments/' + id, { action: 'resync' });
+            this.msg = `Calendar re-synced: ${res.item.calendarSync?.status}`;
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async cancelAppointment(id) {
+          this.err = ''; this.msg = '';
+          try {
+            await window.msApi.patch('/api/appointments/' + id, { action: 'cancel', reason: 'Cancelled from Workshop Portal' });
+            this.msg = 'Appointment cancelled, calendar updated, and customer notified.';
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>
