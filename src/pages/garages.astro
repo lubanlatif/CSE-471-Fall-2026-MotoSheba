@@ -1,29 +1,107 @@
 ---
 import AppLayout from '../layouts/AppLayout.astro';
 ---
-<AppLayout title="Certified Garages" description="Browse certified MotoSheba partner workshops, inspection packages, and maintenance slots." active="garages">
-  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="{ items: [], city: '', async load(){ const qs = this.city ? '?city=' + encodeURIComponent(this.city) : ''; const d = await window.msApi.get('/api/garages' + qs); this.items = d.items || []; } }" x-init="load()">
+<AppLayout title="Workshop Locator & Certified Garages" description="Locate nearby certified and unverified repair garages on an interactive map, check availability, get directions, and book service slots." active="garages">
+  <Fragment slot="head">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" is:inline></script>
+  </Fragment>
+
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="workshopLocator()" x-init="init()">
     <div class="flex flex-wrap items-end justify-between gap-4 mb-6">
       <div>
-        <h1 class="text-2xl font-semibold text-slate-900">Certified Garages &amp; Inspections</h1>
-        <p class="text-sm text-slate-500">Book pre-purchase 80-point inspections, diagnostics, or periodic maintenance.</p>
+        <div class="flex items-center gap-2 mb-1">
+          <h1 class="text-2xl font-semibold text-slate-900">Geolocation &amp; Workshop Locator</h1>
+          <span class="ein-badge" :class="mapMode === 'google_maps_platform' ? 'ein-badge-ok' : 'ein-badge-sim'" x-text="mapMode === 'google_maps_platform' ? 'Google Maps Platform' : 'Interactive Map (OSM Fallback)'"></span>
+        </div>
+        <p class="text-sm text-slate-500">Find nearby MotoSheba Certified Workshops, compare services &amp; live bay availability, get directions, and book slots directly.</p>
       </div>
       <div class="flex items-center gap-2">
-        <input type="text" x-model="city" @input.debounce.300ms="load()" placeholder="Filter by city..." class="ein-input text-xs w-44" />
+        <button type="button" @click="useMyLocation()" :disabled="locating" class="ein-btn ein-btn-secondary text-xs">
+          <span x-text="locating ? 'Locating...' : 'Use My Location'"></span>
+        </button>
         <a href="/booking" class="ein-btn ein-btn-primary text-xs">Book Appointment</a>
       </div>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+    <!-- Search & Filter Bar (Manual location search fallback included) -->
+    <div class="ein-card p-4 mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+      <div class="lg:col-span-2">
+        <label class="block text-[11px] font-medium text-slate-600 mb-1">Location / Area Search (Manual Fallback)</label>
+        <input type="text" x-model="filters.q" @keydown.enter.prevent="load()" placeholder="e.g. Gulshan, Tejgaon, Dhanmondi, Chattogram..." class="ein-input text-xs" />
+      </div>
+      <div>
+        <label class="block text-[11px] font-medium text-slate-600 mb-1">City</label>
+        <select x-model="filters.city" @change="load()" class="ein-input text-xs">
+          <option value="">All Cities</option>
+          <option value="Dhaka">Dhaka</option>
+          <option value="Chattogram">Chattogram</option>
+          <option value="Sylhet">Sylhet</option>
+        </select>
+      </div>
+      <div>
+        <label class="block text-[11px] font-medium text-slate-600 mb-1">Service Filter</label>
+        <input type="text" x-model="filters.service" @input.debounce.350ms="load()" placeholder="e.g. Hybrid, Brake, AC" class="ein-input text-xs" />
+      </div>
+      <div>
+        <label class="block text-[11px] font-medium text-slate-600 mb-1">Max Radius (km)</label>
+        <select x-model="filters.radiusKm" @change="load()" class="ein-input text-xs">
+          <option value="">Any distance</option>
+          <option value="5">Within 5 km</option>
+          <option value="15">Within 15 km</option>
+          <option value="50">Within 50 km</option>
+        </select>
+      </div>
+      <div class="flex items-center justify-between gap-2">
+        <label class="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+          <input type="checkbox" x-model="filters.verifiedOnly" @change="load()" class="rounded border-slate-300" />
+          <span>Certified only</span>
+        </label>
+        <button type="button" @click="load()" class="ein-btn ein-btn-primary text-xs px-3 py-2">Search</button>
+      </div>
+    </div>
+
+    <div x-show="geoNotice" x-cloak class="mb-4 p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800" x-text="geoNotice"></div>
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+
+    <!-- Interactive Map -->
+    <div class="ein-card p-3 mb-6">
+      <div class="flex flex-wrap items-center justify-between gap-2 px-1 pb-2 text-xs text-slate-600">
+        <span x-text="origin ? ('Showing distances from ' + (origin.label || (origin.lat.toFixed(4) + ', ' + origin.lng.toFixed(4)))) : 'Showing all registered workshops (enable location or search an area to calculate distances)'"></span>
+        <div class="flex items-center gap-3">
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-emerald-600 inline-block"></span> Certified Workshop</span>
+          <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full bg-amber-500 inline-block"></span> Unverified Listing</span>
+        </div>
+      </div>
+      <div id="workshop-map" class="w-full h-80 rounded-xl bg-slate-100 border border-slate-200/80 z-10"></div>
+    </div>
+
+    <!-- Loading & Empty States -->
+    <div x-show="loading" class="ein-card p-10 text-center text-sm text-slate-500">Loading nearby workshops...</div>
+    <div x-show="!loading && items.length === 0" x-cloak class="ein-card p-10 text-center text-sm text-slate-500">
+      No garages matched your location or filter criteria. Try expanding the radius or clearing filters.
+    </div>
+
+    <!-- Workshop Cards -->
+    <div x-show="!loading && items.length > 0" class="grid grid-cols-1 md:grid-cols-3 gap-5">
       <template x-for="g in items" :key="g._id">
-        <div class="ein-card ein-card-hover p-6 flex flex-col justify-between">
+        <div class="ein-card ein-card-hover p-6 flex flex-col justify-between" :class="!g.verified ? 'border-amber-200/90 bg-amber-50/20' : ''">
           <div>
-            <div class="flex items-center justify-between gap-2 mb-2">
-              <span class="ein-badge ein-badge-ok" x-show="g.verified">Certified</span>
-              <span class="text-xs font-medium text-slate-600" x-text="'★ ' + (g.rating || 4.8)"></span>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <span class="ein-badge" :class="g.verified ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="g.verified ? 'Certified Partner' : 'Unverified Listing'"></span>
+              <div class="flex items-center gap-2 text-xs">
+                <span x-show="g.distanceKm !== null" class="font-medium text-slate-700" x-text="g.distanceKm + ' km'"></span>
+                <span class="font-medium text-slate-600" x-text="'★ ' + (g.rating || 4.5)"></span>
+              </div>
             </div>
             <h2 class="text-base font-semibold text-slate-900" x-text="g.name"></h2>
-            <p class="text-xs text-slate-500 mt-1" x-text="g.address + ' · ' + g.city"></p>
+            <p class="text-xs text-slate-500 mt-1" x-text="(g.address || '') + ' · ' + (g.city || '')"></p>
+            <p class="text-xs text-slate-500 mt-0.5" x-text="'Phone: ' + (g.phone || 'Not listed')"></p>
+
+            <div class="mt-3 flex items-center gap-2 text-[11px]">
+              <span class="px-2 py-0.5 rounded-full font-medium" :class="g.openSlotsToday > 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'" x-text="g.openSlotsToday > 0 ? (g.openSlotsToday + ' slots open today') : 'Fully booked today'"></span>
+              <span class="text-slate-500" x-text="(g.bayCount || 2) + ' service bays'"></span>
+            </div>
 
             <ul class="mt-4 pt-4 border-t border-slate-200/70 space-y-2 text-xs">
               <template x-for="s in (g.services || []).slice(0, 3)" :key="s.name">
@@ -35,12 +113,123 @@ import AppLayout from '../layouts/AppLayout.astro';
             </ul>
           </div>
 
-          <div class="mt-5 pt-3 border-t border-slate-200/70 flex gap-2">
-            <a :href="'/garage?id=' + g._id" class="ein-btn ein-btn-secondary text-xs flex-1">View Packages</a>
-            <a :href="'/booking?garageId=' + g._id" class="ein-btn ein-btn-primary text-xs flex-1">Book</a>
+          <div class="mt-5 pt-3 border-t border-slate-200/70 flex flex-wrap gap-2">
+            <a :href="g.directionsUrl" target="_blank" rel="noopener noreferrer" class="ein-btn ein-btn-ghost text-xs flex-1">Directions</a>
+            <a :href="'/garage?id=' + g._id" class="ein-btn ein-btn-secondary text-xs flex-1">Details</a>
+            <a :href="'/booking?garageId=' + g._id" class="ein-btn ein-btn-primary text-xs w-full">Book Available Slot</a>
           </div>
         </div>
       </template>
     </div>
   </section>
+
+  <script is:inline>
+    function workshopLocator() {
+      return {
+        items: [],
+        origin: null,
+        mapMode: 'openstreetmap_leaflet_fallback',
+        loading: true,
+        locating: false,
+        geoNotice: '',
+        err: '',
+        map: null,
+        markersLayer: null,
+        filters: { q: '', city: '', service: '', radiusKm: '', verifiedOnly: false, lat: '', lng: '' },
+        async init() {
+          await this.load();
+        },
+        useMyLocation() {
+          this.geoNotice = '';
+          if (!navigator.geolocation) {
+            this.geoNotice = 'Browser geolocation is not supported. Use the manual location search box above (e.g. "Gulshan" or "Chattogram").';
+            return;
+          }
+          this.locating = true;
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              this.filters.lat = pos.coords.latitude.toFixed(6);
+              this.filters.lng = pos.coords.longitude.toFixed(6);
+              this.filters.q = '';
+              this.locating = false;
+              this.load();
+            },
+            () => {
+              this.locating = false;
+              this.geoNotice = 'Location permission was denied or unavailable. Enter an area or city manually above to search nearby workshops.';
+            },
+            { timeout: 8000 }
+          );
+        },
+        async load() {
+          this.loading = true;
+          this.err = '';
+          try {
+            const p = new URLSearchParams();
+            if (this.filters.q) p.set('q', this.filters.q);
+            if (this.filters.city) p.set('city', this.filters.city);
+            if (this.filters.service) p.set('service', this.filters.service);
+            if (this.filters.radiusKm) p.set('radiusKm', this.filters.radiusKm);
+            if (this.filters.verifiedOnly) p.set('verifiedOnly', 'true');
+            if (this.filters.lat && this.filters.lng) {
+              p.set('lat', this.filters.lat);
+              p.set('lng', this.filters.lng);
+            }
+            const d = await window.msApi.get('/api/garages/locator?' + p.toString());
+            this.items = d.items || [];
+            this.origin = d.origin || null;
+            this.mapMode = d.mapsConfig?.mode || 'openstreetmap_leaflet_fallback';
+            this.$nextTick(() => this.renderMap());
+          } catch (e) {
+            this.err = e.message;
+          } finally {
+            this.loading = false;
+          }
+        },
+        renderMap() {
+          if (typeof L === 'undefined') return;
+          const el = document.getElementById('workshop-map');
+          if (!el) return;
+          if (!this.map) {
+            this.map = L.map(el).setView([23.8103, 90.4125], 11);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+              attribution: '&copy; OpenStreetMap contributors',
+            }).addTo(this.map);
+            this.markersLayer = L.layerGroup().addTo(this.map);
+          }
+          this.markersLayer.clearLayers();
+          const bounds = [];
+          if (this.origin) {
+            L.circleMarker([this.origin.lat, this.origin.lng], { radius: 8, color: '#0f172a', fillColor: '#3b82f6', fillOpacity: 0.9 })
+              .bindPopup('<strong>Your Search Location</strong>')
+              .addTo(this.markersLayer);
+            bounds.push([this.origin.lat, this.origin.lng]);
+          }
+          for (const g of this.items) {
+            if (!g.location) continue;
+            const color = g.verified ? '#059669' : '#d97706';
+            const marker = L.circleMarker([g.location.lat, g.location.lng], {
+              radius: 9,
+              color: '#ffffff',
+              weight: 2,
+              fillColor: color,
+              fillOpacity: 0.95,
+            }).addTo(this.markersLayer);
+            marker.bindPopup(
+              `<div style="font-size:12px;min-width:180px">
+                <strong>${g.name}</strong><br/>
+                <span style="color:${color};font-weight:600">${g.verified ? 'Certified Partner' : 'Unverified Listing'}</span><br/>
+                ${g.address || g.city}${g.distanceKm !== null ? '<br/>Distance: ' + g.distanceKm + ' km' : ''}<br/>
+                <a href="/booking?garageId=${g._id}" style="color:#0f172a;font-weight:600;text-decoration:underline">Book Available Slot &rarr;</a>
+              </div>`
+            );
+            bounds.push([g.location.lat, g.location.lng]);
+          }
+          if (bounds.length > 0) {
+            this.map.fitBounds(bounds, { padding: [30, 30], maxZoom: 13 });
+          }
+        },
+      };
+    }
+  </script>
 </AppLayout>

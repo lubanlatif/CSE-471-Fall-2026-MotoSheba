@@ -15,12 +15,23 @@ module.exports = async function handler(req, res) {
     const profiles = await col('profiles');
     const sellerProfile = await profiles.findOne({ userId: item.sellerId });
     let passportId = null;
+    let digitalInspection = null;
     if (item.chassisNo) {
       const vehicles = await col('vehicles');
       const v = await vehicles.findOne({ chassisNo: item.chassisNo, publicPassportEnabled: true });
-      if (v) passportId = String(v._id);
+      if (v) {
+        passportId = String(v._id);
+        const latestIns = await (await col('digitalInspections')).findOne(
+          { vehicleId: passportId, status: 'submitted' },
+          {
+            sort: { inspectionDate: -1 },
+            projection: { _id: 1, referenceCode: 1, inspectionDate: 1, inspectorName: 1, summary: 1 },
+          }
+        );
+        if (latestIns) digitalInspection = latestIns;
+      }
     }
-    return res.status(200).json({ item, sellerProfile: sellerProfile || null, passportId });
+    return res.status(200).json({ item, sellerProfile: sellerProfile || null, passportId, digitalInspection });
   }
 
   if (req.method === 'PATCH') {

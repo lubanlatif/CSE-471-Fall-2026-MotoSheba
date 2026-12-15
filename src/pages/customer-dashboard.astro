@@ -1,0 +1,204 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Customer Dashboard" description="Track appointments, live vehicle repair progress, service invoices, and notification preferences." robots="noindex,nofollow">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="customerDash()" x-init="load()">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">Customer Dashboard</h1>
+        <p class="text-sm text-slate-500">Live service repair tracking, appointments, invoices, and BulkBDSMS / Email notification preferences.</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <a href="/garages" class="ein-btn ein-btn-secondary text-xs">Find Workshop</a>
+        <a href="/vehicle-loans" class="ein-btn ein-btn-secondary text-xs">Vehicle-Backed Loan</a>
+        <a href="/insurance-hub" class="ein-btn ein-btn-secondary text-xs">Insurance &amp; Claims</a>
+        <a href="/payments" class="ein-btn ein-btn-primary text-xs">Payments</a>
+      </div>
+    </div>
+
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+
+    <div class="flex flex-wrap gap-2 mb-6 border-b border-slate-200/80 pb-3">
+      <button type="button" @click="tab = 'repairs'" class="ein-btn text-xs" :class="tab === 'repairs' ? 'ein-btn-primary' : 'ein-btn-ghost'">Repair Progress (<span x-text="orders.length"></span>)</button>
+      <button type="button" @click="tab = 'appointments'" class="ein-btn text-xs" :class="tab === 'appointments' ? 'ein-btn-primary' : 'ein-btn-ghost'">Appointments (<span x-text="appointments.length"></span>)</button>
+      <button type="button" @click="tab = 'invoices'" class="ein-btn text-xs" :class="tab === 'invoices' ? 'ein-btn-primary' : 'ein-btn-ghost'">Invoices (<span x-text="invoices.length"></span>)</button>
+      <button type="button" @click="tab = 'notifications'" class="ein-btn text-xs" :class="tab === 'notifications' ? 'ein-btn-primary' : 'ein-btn-ghost'">Notifications &amp; Preferences (<span x-text="notifications.length"></span>)</button>
+    </div>
+
+    <div x-show="loading" class="ein-card p-8 text-center text-sm text-slate-500">Loading your dashboard...</div>
+
+    <!-- Live Repair Progress (Internal workshop notes are never exposed to customers) -->
+    <div x-show="!loading && tab === 'repairs'" x-cloak class="space-y-4">
+      <div x-show="orders.length === 0" class="ein-card p-8 text-center text-sm text-slate-500">No active repair orders. Book a workshop slot to begin tracking.</div>
+      <template x-for="o in orders" :key="o._id">
+        <div class="ein-card p-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="font-mono text-xs text-slate-500" x-text="o.orderNumber"></span>
+              <h2 class="text-base font-semibold text-slate-900" x-text="(o.vehicleInfo || 'Vehicle') + ' — ' + o.serviceName"></h2>
+              <p class="text-xs text-slate-500" x-text="o.garageName + ' · Mechanic: ' + (o.assignedMechanicName || 'Assigned shortly')"></p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="ein-badge" :class="['Completed','Delivered'].includes(o.status) ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="o.status"></span>
+              <span class="ein-badge" :class="o.paymentStatus === 'paid' ? 'ein-badge-ok' : 'ein-badge-sim'" x-text="'Payment: ' + (o.paymentStatus || 'unpaid')"></span>
+            </div>
+          </div>
+          <!-- Progress timeline -->
+          <div class="flex flex-wrap gap-1.5 pt-2">
+            <template x-for="st in stages" :key="st">
+              <span class="px-2 py-0.5 rounded-full text-[10px] border" :class="st === o.status ? 'bg-slate-900 text-white border-slate-900 font-medium' : 'bg-slate-50 text-slate-500 border-slate-200'" x-text="st"></span>
+            </template>
+          </div>
+          <div x-show="(o.serviceRecommendations || []).length > 0" class="pt-2 border-t border-slate-200/70 text-xs">
+            <p class="font-medium text-slate-700 mb-1">Service Recommendations:</p>
+            <ul class="list-disc pl-4 text-slate-600 space-y-0.5">
+              <template x-for="(r, idx) in o.serviceRecommendations" :key="idx">
+                <li x-text="r.text + ' (Priority: ' + r.priority + ')'"></li>
+              </template>
+            </ul>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <!-- My Appointments -->
+    <div x-show="!loading && tab === 'appointments'" x-cloak class="space-y-3">
+      <div x-show="appointments.length === 0" class="ein-card p-8 text-center text-sm text-slate-500">No appointments yet. <a href="/booking" class="underline text-slate-900">Book one now</a>.</div>
+      <template x-for="a in appointments" :key="a._id">
+        <div class="ein-card p-5 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p class="font-semibold text-sm text-slate-900" x-text="a.serviceName + ' — ' + a.garageName"></p>
+            <p class="text-xs text-slate-500 mt-0.5" x-text="a.date + ' ' + a.startTime + '-' + a.endTime + ' · ' + (a.bayName || '') + ' · ' + (a.vehicleInfo || '')"></p>
+            <p class="text-[11px] text-slate-500 mt-0.5" x-text="'Calendar Sync: ' + (a.calendarSync?.status || 'pending') + ' · Deposit: ' + (a.depositStatus || 'unpaid')"></p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="ein-badge capitalize" :class="a.status === 'confirmed' ? 'ein-badge-ok' : (a.status === 'cancelled' ? 'ein-badge-err' : 'ein-badge-warn')" x-text="a.status"></span>
+            <a x-show="a.depositStatus !== 'paid' && a.status !== 'cancelled'" :href="'/payments?purpose=appointment_deposit&amount=' + (a.depositAmount || 500) + '&targetId=' + a._id + '&title=' + encodeURIComponent('Appointment Deposit — ' + a.garageName)" class="ein-btn ein-btn-primary text-xs py-1">Pay Deposit</a>
+            <button type="button" x-show="a.status !== 'cancelled'" @click="cancelAppointment(a._id)" class="ein-btn ein-btn-ghost text-xs py-1 text-red-700">Cancel</button>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <!-- Service Invoices -->
+    <div x-show="!loading && tab === 'invoices'" x-cloak class="space-y-3">
+      <div x-show="invoices.length === 0" class="ein-card p-8 text-center text-sm text-slate-500">No service invoices issued yet.</div>
+      <template x-for="inv in invoices" :key="inv._id">
+        <div class="ein-card p-5 flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <span class="font-mono text-xs text-slate-500" x-text="inv.invoiceNumber + ' · ' + inv.orderNumber"></span>
+            <p class="font-semibold text-sm text-slate-900" x-text="inv.garageName + ' — ' + (inv.vehicleInfo || '')"></p>
+            <p class="text-xs text-slate-500" x-text="'Labor ' + window.msFmt.bdt(inv.laborTotal) + ' · Parts ' + window.msFmt.bdt(inv.partsTotal) + ' · VAT ' + window.msFmt.bdt(inv.vatAmount)"></p>
+          </div>
+          <div class="flex items-center gap-3">
+            <strong class="text-base tabular-nums text-slate-900" x-text="window.msFmt.bdt(inv.grandTotal)"></strong>
+            <span class="ein-badge capitalize" :class="inv.status === 'paid' ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="inv.status"></span>
+            <a x-show="inv.status !== 'paid'" :href="'/payments?purpose=service_invoice&amount=' + inv.grandTotal + '&targetId=' + inv._id + '&title=' + encodeURIComponent('Workshop Invoice ' + inv.invoiceNumber)" class="ein-btn ein-btn-primary text-xs py-1">Pay via PayStation</a>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <!-- Notifications & Preferences -->
+    <div x-show="!loading && tab === 'notifications'" x-cloak class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="ein-card p-5 space-y-4">
+        <h2 class="text-sm font-semibold text-slate-900">Notification Preferences</h2>
+        <p class="text-xs text-slate-500">Choose how MotoSheba dispatches appointment, repair, loan, and insurance alerts (BulkBDSMS &amp; SMTP Email).</p>
+        <div class="space-y-2.5 text-xs">
+          <label class="flex items-center justify-between"><span>SMS Alerts (BulkBDSMS)</span><input type="checkbox" x-model="prefs.smsEnabled" /></label>
+          <label class="flex items-center justify-between"><span>Email Alerts (SMTP)</span><input type="checkbox" x-model="prefs.emailEnabled" /></label>
+          <label class="flex items-center justify-between"><span>In-App Notifications</span><input type="checkbox" x-model="prefs.inAppEnabled" /></label>
+          <div class="border-t border-slate-200/70 pt-2 space-y-2">
+            <label class="flex items-center justify-between"><span>Appointments</span><input type="checkbox" x-model="prefs.categories.appointments" /></label>
+            <label class="flex items-center justify-between"><span>Repair Orders</span><input type="checkbox" x-model="prefs.categories.repairs" /></label>
+            <label class="flex items-center justify-between"><span>Financing &amp; Loans</span><input type="checkbox" x-model="prefs.categories.financing" /></label>
+            <label class="flex items-center justify-between"><span>Insurance &amp; Claims</span><input type="checkbox" x-model="prefs.categories.insurance" /></label>
+            <label class="flex items-center justify-between"><span>Payment Receipts</span><input type="checkbox" x-model="prefs.categories.payments" /></label>
+          </div>
+        </div>
+        <button type="button" @click="savePrefs()" class="ein-btn ein-btn-primary text-xs w-full">Save Preferences</button>
+      </div>
+
+      <div class="lg:col-span-2 ein-card p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-slate-900">Notification History &amp; Delivery Status</h2>
+          <button type="button" @click="markAllRead()" class="ein-btn ein-btn-ghost text-xs">Mark all read</button>
+        </div>
+        <div x-show="notifications.length === 0" class="py-8 text-center text-xs text-slate-500">No notifications yet.</div>
+        <div class="space-y-2">
+          <template x-for="n in notifications" :key="n._id">
+            <div class="p-3 rounded-xl border border-slate-200/70 text-xs" :class="!n.read && n.channel === 'in_app' ? 'bg-slate-50' : 'bg-white'">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="font-semibold text-slate-900" x-text="n.subject"></span>
+                <div class="flex items-center gap-1.5">
+                  <span class="ein-badge ein-badge-sim uppercase text-[10px]" x-text="n.channel"></span>
+                  <span class="ein-badge text-[10px]" :class="['sent','delivered','simulated'].includes(n.status) ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="n.status"></span>
+                </div>
+              </div>
+              <p class="text-slate-600 mt-1 whitespace-pre-line" x-text="n.body"></p>
+              <p class="text-[10px] text-slate-400 mt-1" x-text="window.msFmt.datetime(n.createdAt) + ' · Provider: ' + (n.provider || 'system')"></p>
+            </div>
+          </template>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    function customerDash() {
+      return {
+        tab: 'repairs',
+        loading: true,
+        err: '',
+        msg: '',
+        stages: [],
+        orders: [],
+        appointments: [],
+        invoices: [],
+        notifications: [],
+        prefs: { smsEnabled: true, emailEnabled: true, inAppEnabled: true, categories: { appointments: true, repairs: true, financing: true, insurance: true, payments: true } },
+        async load() {
+          this.loading = true; this.err = '';
+          try {
+            const [o, a, inv, n, p] = await Promise.all([
+              window.msApi.get('/api/workshop/orders'),
+              window.msApi.get('/api/appointments'),
+              window.msApi.get('/api/workshop/invoices'),
+              window.msApi.get('/api/notifications'),
+              window.msApi.get('/api/notifications/preferences'),
+            ]);
+            this.stages = o.stages || [];
+            this.orders = o.items || [];
+            this.appointments = a.items || [];
+            this.invoices = inv.items || [];
+            this.notifications = n.items || [];
+            if (p.preferences) this.prefs = p.preferences;
+          } catch (e) { this.err = e.message; }
+          finally { this.loading = false; }
+        },
+        async cancelAppointment(id) {
+          this.err = ''; this.msg = '';
+          try {
+            await window.msApi.patch('/api/appointments/' + id, { action: 'cancel', reason: 'Cancelled by customer' });
+            this.msg = 'Appointment cancelled and calendar updated.';
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+        async savePrefs() {
+          this.err = ''; this.msg = '';
+          try {
+            await window.msApi.patch('/api/notifications/preferences', this.prefs);
+            this.msg = 'Notification preferences saved.';
+          } catch (e) { this.err = e.message; }
+        },
+        async markAllRead() {
+          try {
+            await window.msApi.patch('/api/notifications', { markAllRead: true });
+            await this.load();
+          } catch {}
+        },
+      };
+    }
+  </script>
+</AppLayout>

@@ -2,52 +2,96 @@
 const { col, toObjectId } = require('../../lib/db');
 const { writeAuditLog } = require('../../lib/auth');
 const { verifyPayStationTransaction } = require('../../lib/paystation');
+const { dispatchNotification } = require('../../lib/notifications/engine');
 
 async function propagatePaidStatus(payment) {
-  if (!payment.targetId) return;
-  const oid = toObjectId(payment.targetId);
-  if (!oid) return;
   const now = new Date();
-
-  if (payment.purpose === 'reservation_deposit') {
-    const reservations = await col('reservations');
-    await reservations.updateOne(
-      { _id: oid },
-      {
-        $set: { paymentStatus: 'paid', paymentInvoice: payment.invoiceNumber, updatedAt: now },
-        $push: {
-          timeline: {
-            status: 'deposit_paid',
-            note: `PayStation Sandbox deposit ৳${payment.amount.toLocaleString()} paid (Trx: ${payment.trxId || payment.invoiceNumber}).`,
-            by: payment.userName,
-            at: now,
-          },
-        },
+  if (payment.targetId) {
+    const oid = toObjectId(payment.targetId);
+    if (oid) {
+      if (payment.purpose === 'reservation_deposit') {
+        const reservations = await col('reservations');
+        await reservations.updateOne(
+          { _id: oid },
+          {
+            $set: { paymentStatus: 'paid', paymentInvoice: payment.invoiceNumber, updatedAt: now },
+            $push: {
+              timeline: {
+                status: 'deposit_paid',
+                note: `PayStation deposit ৳${payment.amount.toLocaleString()} paid (Trx: ${payment.trxId || payment.invoiceNumber}).`,
+                by: payment.userName,
+                at: now,
+              },
+            },
+          }
+        );
+      } else if (payment.purpose === 'garage_booking') {
+        const bookings = await col('bookings');
+        await bookings.updateOne(
+          { _id: oid },
+          { $set: { paymentStatus: 'paid', paymentInvoice: payment.invoiceNumber, updatedAt: now } }
+        );
+      } else if (payment.purpose === 'appointment_deposit') {
+        const appointments = await col('appointments');
+        await appointments.updateOne(
+          { _id: oid },
+          { $set: { depositStatus: 'paid', depositInvoice: payment.invoiceNumber, updatedAt: now } }
+        );
+      } else if (payment.purpose === 'service_invoice') {
+        const invoices = await col('invoices');
+        const inv = await invoices.findOne({ _id: oid });
+        await invoices.updateOne(
+          { _id: oid },
+          { $set: { status: 'paid', paymentTransactionId: String(payment._id), paymentInvoice: payment.invoiceNumber, paidAt: now, updatedAt: now } }
+        );
+        if (inv && inv.repairOrderId && toObjectId(inv.repairOrderId)) {
+          const repairOrders = await col('repairOrders');
+          await repairOrders.updateOne(
+            { _id: toObjectId(inv.repairOrderId) },
+            { $set: { paymentStatus: 'paid', updatedAt: now } }
+          );
+        }
+      } else if (payment.purpose === 'spare_parts') {
+        const parts = await col('usedParts');
+        await parts.updateOne(
+          { _id: oid },
+          { $set: { paymentStatus: 'paid', paymentInvoice: payment.invoiceNumber, status: 'sold', updatedAt: now } }
+        );
+      } else if (payment.purpose === 'insurance_premium' || payment.purpose === 'finance_fee') {
+        const applications = await col('applications');
+        await applications.updateOne(
+          { _id: oid },
+          {
+            $set: { paymentStatus: 'paid', paymentInvoice: payment.invoiceNumber, updatedAt: now },
+            $push: {
+              statusHistory: {
+                status: 'payment_received',
+                note: `PayStation payment ৳${payment.amount.toLocaleString()} verified (Trx: ${payment.trxId || payment.invoiceNumber}).`,
+                by: 'PayStation',
+                at: now,
+              },
+            },
+          }
+        );
       }
-    );
-  } else if (payment.purpose === 'garage_booking') {
-    const bookings = await col('bookings');
-    await bookings.updateOne(
-      { _id: oid },
-      { $set: { paymentStatus: 'paid', paymentInvoice: payment.invoiceNumber, updatedAt: now } }
-    );
-  } else if (payment.purpose === 'insurance_premium' || payment.purpose === 'finance_fee') {
-    const applications = await col('applications');
-    await applications.updateOne(
-      { _id: oid },
-      {
-        $set: { paymentStatus: 'paid', paymentInvoice: payment.invoiceNumber, updatedAt: now },
-        $push: {
-          statusHistory: {
-            status: 'payment_received',
-            note: `PayStation Sandbox payment ৳${payment.amount.toLocaleString()} verified (Trx: ${payment.trxId || payment.invoiceNumber}).`,
-            by: 'PayStation Sandbox',
-            at: now,
-          },
-        },
-      }
-    );
+    }
   }
+
+  // Centralized notification (deduplicated per invoice)
+  await dispatchNotification({
+    eventKey: 'payment.verified',
+    eventId: `pay:${payment.invoiceNumber}`,
+    userId: payment.userId,
+    phone: payment.userPhone,
+    email: payment.userEmail,
+    data: {
+      customerName: payment.userName,
+      amount: Number(payment.amount || 0).toLocaleString(),
+      title: payment.title,
+      invoiceNumber: payment.invoiceNumber,
+      trxId: payment.trxId || payment.invoiceNumber,
+    },
+  });
 }
 
 module.exports = async function handler(req, res) {
@@ -99,3 +143,5 @@ module.exports = async function handler(req, res) {
     return res.status(500).json({ error: err.message });
   }
 };
+
+module.exports.propagatePaidStatus = propagatePaidStatus;

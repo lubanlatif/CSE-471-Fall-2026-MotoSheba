@@ -20,10 +20,10 @@ const {
 const fullTitle = title.includes('MotoSheba') ? title : `${title} | MotoSheba`;
 const navLinks = [
   { href: '/listings', label: 'Marketplace', key: 'marketplace' },
-  { href: '/health-dashboard', label: 'Car Health', key: 'health' },
-  { href: '/loan-calculator', label: 'Financing', key: 'financing' },
-  { href: '/insurance-quote', label: 'Insurance', key: 'insurance' },
-  { href: '/garages', label: 'Garages', key: 'garages' },
+  { href: '/garages', label: 'Workshop Locator', key: 'garages' },
+  { href: '/vehicle-loans', label: 'Vehicle Loans', key: 'financing' },
+  { href: '/insurance-hub', label: 'Insurance & Claims', key: 'financing' },
+  { href: '/digital-inspection', label: '150-Pt Inspect', key: 'passport' },
   { href: '/vehicle-passport', label: 'Passport', key: 'passport' },
 ];
 ---
@@ -98,7 +98,12 @@ const navLinks = [
               x-cloak
               class="ein-card absolute right-0 mt-2 max-h-[75vh] overflow-y-auto w-56 p-1.5 z-50 text-sm"
             >
+              <a href="/customer-dashboard" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-900 font-medium">Customer Dashboard</a>
               <a href="/profile" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Profile &amp; Verification</a>
+              <a href="/vehicle-loans" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Vehicle-Backed Loans</a>
+              <a href="/insurance-hub" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Insurance &amp; Claims Hub</a>
+              <a href="/matcher" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Financing &amp; Insurance Matcher</a>
+              <a href="/digital-inspection" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">150-Point Digital Inspection</a>
               <a href="/health-dashboard" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Car Health &amp; OCR</a>
               <a href="/vehicle-passport" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Vehicle Passport</a>
               <a href="/subscriptions" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Wash Subscriptions</a>
@@ -116,8 +121,10 @@ const navLinks = [
                   <a href="/storefront" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Dealer Storefront</a>
                 </div>
               </template>
-              <template x-if="['garage','admin'].includes($store.auth.user.role)">
+              <template x-if="['garage','mechanic','admin'].includes($store.auth.user.role)">
                 <div class="border-t border-slate-200/70 my-1 pt-1">
+                  <a href="/workshop-portal" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-900 font-medium">Workshop Management Portal</a>
+                  <a href="/garage-financing" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Garage Business Financing</a>
                   <a href="/garage-dashboard" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Garage Dashboard</a>
                   <a href="/technician" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Technician Companion</a>
                 </div>
@@ -129,7 +136,8 @@ const navLinks = [
               </template>
               <template x-if="$store.auth.user.role === 'admin'">
                 <div class="border-t border-slate-200/70 my-1 pt-1">
-                  <a href="/admin-verify" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-900 font-medium">Admin Console</a>
+                  <a href="/admin-hub" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-900 font-medium">Admin Review Hub</a>
+                  <a href="/admin-verify" class="block px-3 py-2 rounded-lg hover:bg-slate-900/5 text-slate-700">Admin Verification</a>
                 </div>
               </template>
               <div class="border-t border-slate-200/70 my-1 pt-1">
@@ -181,6 +189,7 @@ const navLinks = [
       <div>
         <p class="font-semibold text-slate-900 mb-2.5">Finance &amp; Insurance</p>
         <ul class="space-y-1.5">
+          <li><a href="/matcher" class="hover:text-slate-900">Financing &amp; Insurance Matcher</a></li>
           <li><a href="/loan-calculator" class="hover:text-slate-900">Loan Calculator</a></li>
           <li><a href="/lenders" class="hover:text-slate-900">Lenders (Simulated)</a></li>
           <li><a href="/insurance-quote" class="hover:text-slate-900">Insurance Quotes</a></li>

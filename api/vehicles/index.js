@@ -28,8 +28,12 @@ module.exports = async function handler(req, res) {
       return res.status(200).json({ vehicle, serviceRecords: records, inspections: inspectionList });
     }
 
-    const filter = isAdmin && req.query && req.query.all === 'true' ? {} : { ownerId: user.id };
-    const items = await vehicles.find(filter).sort({ createdAt: -1 }).limit(100).toArray();
+    const canListAll = ['admin', 'garage'].includes(user.role);
+    const filter = canListAll && req.query && req.query.all === 'true' ? {} : { ownerId: user.id };
+    const projection = user.role === 'garage' && req.query && req.query.all === 'true'
+      ? { ownerName: 0 }
+      : undefined;
+    const items = await vehicles.find(filter, projection ? { projection } : {}).sort({ createdAt: -1 }).limit(100).toArray();
     return res.status(200).json({ items });
   }
 
