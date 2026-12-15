@@ -1,3 +1,5 @@
+const { managesBooking } = require('../lib/workshop');
+const { notify, notifyStatus } = require('../lib/notifications');
 // api/quotations.js — Driver-Proof Garage Quotation Approval (4-Digit bcrypt-hashed SMS Code)
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
@@ -30,31 +32,41 @@ module.exports = async function handler(req, res) {
       const booking = await bookings.findOne({ _id: oid });
       if (!booking) return res.status(404).json({ error: 'Booking not found.' });
 
+      if (!await managesBooking(user, booking)) return res.status(403).json({ error: 'Assigned workshop required.' });
+      if (!['scheduled', 'quoted'].includes(booking.status)) return res.status(409).json({ error: 'This job cannot be quoted.' });
       const owner = await users.findOne({ _id: toObjectId(booking.buyerId) });
-      const ownerPhone = booking.buyerPhone || owner?.phone || '01711000004';
+      const ownerPhone = owner?.phone || booking.buyerPhone;
 
       const approvalCode = String(crypto.randomInt(1000, 10000));
       const approvalCodeHash = await bcrypt.hash(approvalCode, 10);
 
       const smsText = `MotoSheba Alert: ${booking.garageName} quoted BDT ${amount.toLocaleString()} for ${booking.vehicleInfo || 'your vehicle'}. Share approval code ${approvalCode} ONLY if you authorize this work.`;
-      const smsResult = await sendSMS(ownerPhone, smsText);
+
 
       const quotation = {
         amount,
         notes,
         approvalCodeHash,
-        approvalSmsSent: smsResult.ok,
-        smsSimulated: Boolean(smsResult.simulated),
+        approvalSmsSent: false,
         approvedByCustomer: false,
         approvedAt: null,
         approvedVia: null,
         quotedAt: new Date(),
       };
 
-      await bookings.updateOne(
-        { _id: oid },
+      const saved = await bookings.updateOne(
+        { _id: oid, status: booking.status, updatedAt: booking.updatedAt },
         { $set: { status: 'quoted', price: amount, quotation, updatedAt: new Date() } }
       );
+
+      if (!saved.matchedCount) return res.status(409).json({ error: 'Booking changed. Reload before quoting.' });
+      const [smsResult] = await Promise.all([
+        sendSMS(ownerPhone, smsText),
+        notify(booking, 'booking', 'quoted-' + quotation.quotedAt.getTime(),
+          'MotoSheba: A workshop quote for BDT ' + amount + ' is ready for review in My Bookings.', ['email']),
+      ]);
+      await bookings.updateOne({ _id: oid, 'quotation.approvalCodeHash': approvalCodeHash },
+        { $set: { 'quotation.approvalSmsSent': smsResult.ok, 'quotation.smsSimulated': Boolean(smsResult.simulated) } });
 
       await writeAuditLog({
         actorId: user.id,
@@ -69,6 +81,7 @@ module.exports = async function handler(req, res) {
         ok: true,
         status: 'quoted',
         smsStatus: smsResult.message,
+        smsSent: smsResult.ok,
         // Only reveal demo code when running in local SMS simulation mode so testers can verify the flow
         ...(smsResult.simulated ? { demoApprovalCode: approvalCode } : {}),
       });
@@ -89,6 +102,9 @@ module.exports = async function handler(req, res) {
       if (!booking || !booking.quotation) {
         return res.status(404).json({ error: 'Booking or quotation not found.' });
       }
+      if (action === 'verify_code' && !await managesBooking(user, booking)) {
+        return res.status(403).json({ error: 'Assigned workshop required.' });
+      }
       if (booking.quotation.approvedByCustomer) {
         return res.status(200).json({ ok: true, alreadyApproved: true, status: booking.status });
       }
@@ -97,8 +113,8 @@ module.exports = async function handler(req, res) {
         if (booking.buyerId !== user.id && user.role !== 'admin') {
           return res.status(403).json({ error: 'Only the vehicle owner can directly approve this quotation.' });
         }
-        await bookings.updateOne(
-          { _id: oid },
+        const result = await bookings.updateOne(
+          { _id: oid, status: 'quoted', 'quotation.approvalCodeHash': booking.quotation.approvalCodeHash },
           {
             $set: {
               status: 'approved',
@@ -109,6 +125,8 @@ module.exports = async function handler(req, res) {
             },
           }
         );
+        if (!result.matchedCount) return res.status(409).json({ error: 'Quotation changed. Reload the booking.' });
+        await notifyStatus({ ...booking, status: 'approved' });
         await writeAuditLog({
           actorId: user.id,
           actorRole: user.role,
@@ -132,8 +150,8 @@ module.exports = async function handler(req, res) {
         if (!ok) {
           return res.status(400).json({ error: 'Invalid 4-digit approval code. Confirm directly with the vehicle owner.' });
         }
-        await bookings.updateOne(
-          { _id: oid },
+        const result = await bookings.updateOne(
+          { _id: oid, status: 'quoted', 'quotation.approvalCodeHash': booking.quotation.approvalCodeHash },
           {
             $set: {
               status: 'approved',
@@ -144,6 +162,8 @@ module.exports = async function handler(req, res) {
             },
           }
         );
+        if (!result.matchedCount) return res.status(409).json({ error: 'Quotation changed. Reload the booking.' });
+        await notifyStatus({ ...booking, status: 'approved' });
         await writeAuditLog({
           actorId: user.id,
           actorRole: user.role,

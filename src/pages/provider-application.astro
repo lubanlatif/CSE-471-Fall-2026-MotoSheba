@@ -26,6 +26,14 @@ import AppLayout from '../layouts/AppLayout.astro';
       <div class="border-t border-slate-200/70 pt-4 space-y-3">
         <label class="block text-xs font-medium text-slate-700">Decision Note</label>
         <input type="text" x-model="note" placeholder="Optional note appended to status history and audit log" class="ein-input" />
+        <div x-show="app?.type === 'insurance'" class="flex flex-wrap gap-2 items-end">
+          <label class="text-xs font-medium">Policy renewal date
+            <input type="date" x-model="renewalDate" class="ein-input mt-1" />
+          </label>
+          <button type="button" @click="decide('active')" :disabled="!renewalDate" class="ein-btn ein-btn-primary text-xs"
+            x-text="app?.status === 'active' ? 'Update renewal date' : 'Activate policy'"></button>
+          <button type="button" x-show="app?.status === 'active'" @click="decide('closed')" class="ein-btn ein-btn-secondary text-xs">Close policy</button>
+        </div>
         <div class="flex flex-wrap gap-2">
           <button type="button" @click="decide('under_review')" class="ein-btn ein-btn-secondary text-xs">Mark Under Review</button>
           <button type="button" @click="decide('docs_requested')" class="ein-btn ein-btn-secondary text-xs">Request Documents</button>
@@ -39,7 +47,7 @@ import AppLayout from '../layouts/AppLayout.astro';
   <script is:inline>
     function providerApp() {
       return {
-        app: null,
+        app: null, renewalDate: '',
         note: '',
         msg: '',
         err: '',
@@ -48,12 +56,13 @@ import AppLayout from '../layouts/AppLayout.astro';
           try {
             const d = await window.msApi.get('/api/provider/queue');
             this.app = (d.items || []).find((x) => x._id === id) || null;
+            this.renewalDate = this.app?.renewalDate || '';
           } catch (e) { this.err = e.message; }
         },
         async decide(status) {
           this.msg = ''; this.err = '';
           try {
-            const d = await window.msApi.patch('/api/provider/applications/' + this.app._id, { status, note: this.note });
+            const d = await window.msApi.patch('/api/provider/applications/' + this.app._id, { status, note: this.note, renewalDate: this.renewalDate });
             this.app = d.item;
             this.msg = 'Status updated to ' + status + ' (logged in audit trail).';
             this.note = '';

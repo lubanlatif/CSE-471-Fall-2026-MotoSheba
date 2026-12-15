@@ -2,7 +2,12 @@
 import AppLayout from '../layouts/AppLayout.astro';
 ---
 <AppLayout title="Policy Renewals" description="Track upcoming motor insurance renewals and request updated quotes." active="insurance">
-  <section class="max-w-5xl mx-auto px-4 sm:px-6 py-10">
+  <section x-data="{ policies: [], err: '', async load() {
+    try {
+      const data = await window.msApi.get('/api/applications?type=insurance&mine=true');
+      this.policies = data.items.filter(p => p.status === 'active');
+    } catch (e) { this.err = e.message; }
+  }}" x-init="load()" class="max-w-5xl mx-auto px-4 sm:px-6 py-10">
     <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
       <div>
         <h1 class="text-2xl font-semibold text-slate-900">Policy Renewals</h1>
@@ -16,13 +21,17 @@ import AppLayout from '../layouts/AppLayout.astro';
       </nav>
     </div>
 
-    <div class="ein-card p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <span class="ein-badge ein-badge-sim mb-2">Simulated Renewal Schedule</span>
-        <h2 class="text-base font-semibold text-slate-900">Ready to recalculate your renewal with updated NCB?</h2>
-        <p class="text-xs text-slate-500 mt-1">Each claim-free year adds 5% No-Claim Bonus (up to 25% off base premium).</p>
-      </div>
-      <a href="/insurance-quote" class="ein-btn ein-btn-primary text-xs whitespace-nowrap">Get Renewal Quote</a>
+    <p x-show="err" x-text="err" class="text-sm text-red-700"></p>
+    <div class="ein-card p-5 space-y-4">
+      <p class="text-sm text-slate-500">Reminders are scheduled during the week before renewal and on the due date.</p>
+      <p x-show="!err && !policies.length" class="text-sm">No active policies.</p>
+      <template x-for="p in policies" :key="p._id">
+        <div class="flex flex-wrap justify-between gap-3 border-t pt-4 text-sm">
+          <span x-text="p.providerName + ' · ' + (p.vehicleTitle || p.externalRef)"></span>
+          <span class="ein-badge" x-text="p.renewalDate || 'Awaiting provider date'"></span>
+        </div>
+      </template>
+      <a href="/insurance-quote" class="ein-btn ein-btn-primary text-xs">Get renewal quote</a>
     </div>
   </section>
 </AppLayout>

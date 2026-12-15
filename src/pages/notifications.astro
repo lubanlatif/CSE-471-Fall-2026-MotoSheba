@@ -1,0 +1,37 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Notifications" robots="noindex,nofollow">
+  <section class="max-w-4xl mx-auto px-4 sm:px-6 py-10" x-data="alerts()" x-init="load()">
+    <div class="flex items-center justify-between gap-4 mb-6">
+      <h1 class="text-2xl font-semibold text-slate-900">Notifications</h1>
+      <a class="ein-btn ein-btn-secondary text-xs" href="/renewals">Policy renewals</a>
+    </div>
+    <p x-show="err" x-text="err" class="text-sm text-red-700"></p>
+    <p x-show="!loading && !err && !items.length" x-cloak class="ein-card p-6 text-sm">No notifications yet.</p>
+    <div class="ein-card divide-y divide-slate-200">
+      <template x-for="item in items" :key="item._id">
+        <div class="flex flex-wrap items-center justify-between gap-3 p-5">
+          <div>
+            <p class="text-sm text-slate-900" x-text="item.message"></p>
+            <p class="mt-1 text-xs text-slate-500" x-text="window.msFmt.datetime(item.createdAt)"></p>
+          </div>
+          <span class="ein-badge" :class="{'ein-badge-ok': item.status === 'submitted', 'ein-badge-sim': item.status === 'simulated', 'ein-badge-warn': ['failed','unavailable'].includes(item.status)}"
+            x-text="item.channel.toUpperCase() + ' · ' + item.status"></span>
+        </div>
+      </template>
+    </div>
+  </section>
+  <script is:inline>
+    function alerts() {
+      return {
+        items: [], loading: true, err: '',
+        async load() {
+          try { this.items = (await window.msApi.get('/api/notifications')).items; }
+          catch (e) { this.err = e.message; }
+          finally { this.loading = false; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

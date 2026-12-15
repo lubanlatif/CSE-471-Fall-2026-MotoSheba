@@ -1,3 +1,4 @@
+const { notifyStatus } = require('../../lib/notifications');
 // api/bookings/index.js — GET /api/bookings & POST /api/bookings
 const { col, toObjectId } = require('../../lib/db');
 const { requireAuth, writeAuditLog } = require('../../lib/auth');
@@ -11,15 +12,17 @@ module.exports = async function handler(req, res) {
 
   if (req.method === 'GET') {
     let filter = {};
+    let ids = [];
     if (user.role === 'garage') {
       const garages = await col('garages');
       const owned = await garages.find({ ownerId: user.id }).toArray();
-      const ids = owned.map((g) => String(g._id));
+      ids = owned.map((g) => String(g._id));
       filter = { $or: [{ garageId: { $in: ids } }, { buyerId: user.id }] };
     } else if (user.role !== 'admin') {
       filter = { buyerId: user.id };
     }
-    const items = await bookings.find(filter).sort({ createdAt: -1 }).limit(100).toArray();
+    const items = await bookings.find(filter, { projection: { 'quotation.approvalCodeHash': 0 } }).sort({ createdAt: -1 }).limit(100).toArray();
+    for (const item of items) item.canManage = user.role === 'admin' || ids.includes(item.garageId);
     return res.status(200).json({ items });
   }
 
@@ -33,6 +36,10 @@ module.exports = async function handler(req, res) {
       const garage = await garages.findOne({ _id: garageId });
       if (!garage) return res.status(404).json({ error: 'Garage not found.' });
 
+      if (body.vehicleId) {
+        const vehicle = await (await col('vehicles')).findOne({ _id: toObjectId(body.vehicleId), ownerId: user.id });
+        if (!vehicle) return res.status(403).json({ error: 'Choose a vehicle registered to your account.' });
+      }
       const doc = {
         garageId: String(garage._id),
         garageName: garage.name,
@@ -52,6 +59,7 @@ module.exports = async function handler(req, res) {
       };
       const result = await bookings.insertOne(doc);
       doc._id = result.insertedId;
+      await notifyStatus(doc);
 
       await writeAuditLog({
         actorId: user.id,

@@ -20,6 +20,12 @@ import AppLayout from '../layouts/AppLayout.astro';
     <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
     <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
 
+    <div class="ein-card p-5 mb-5 flex flex-wrap items-center justify-between gap-3">
+      <div><h2 class="font-semibold">Policy reminders</h2>
+        <p class="text-xs text-slate-500">Check active policies due within seven days and retry pending alerts.</p>
+      </div>
+      <button type="button" class="ein-btn ein-btn-secondary text-xs" @click="scanReminders()">Run reminder check</button>
+    </div>
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <!-- BRTA 15-Day Expiry Alert Scanner -->
       <div class="ein-card p-6 space-y-4">
@@ -77,6 +83,13 @@ import AppLayout from '../layouts/AppLayout.astro';
   <script is:inline>
     function adminOps() {
       return {
+        async scanReminders() {
+          this.err = this.msg = '';
+          try {
+            const result = await window.msApi.post('/api/notifications', {});
+            this.msg = result.due + ' policies in the reminder window. Check the audit log for dispatch results.';
+          } catch (e) { this.err = e.message; }
+        },
         scanning: false,
         sending: false,
         brtaResult: null,

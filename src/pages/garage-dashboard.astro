@@ -5,18 +5,27 @@ import AppLayout from '../layouts/AppLayout.astro';
   <section class="max-w-5xl mx-auto px-4 sm:px-6 py-10" x-data="garageDash()" x-init="load()">
     <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
       <div>
-        <h1 class="text-2xl font-semibold text-slate-900">Garage Operations &amp; Driver-Proof Approvals</h1>
-        <p class="text-sm text-slate-500">Submit itemized quotes with 4-digit SMS owner authorization and publish Verified Job Cards to Digital Passports.</p>
+        <h1 class="text-2xl font-semibold text-slate-900">Workshop &amp; Service Bookings</h1>
+        <p class="text-sm text-slate-500">Track appointments, approve quotes and review service records.</p>
       </div>
-      <a href="/finance-apply?type=garage_finance" class="ein-btn ein-btn-secondary text-xs">Request Garage Finance</a>
+      <a x-show="['garage','admin'].includes($store.auth.user?.role)" href="/finance-apply?type=garage_finance" class="ein-btn ein-btn-secondary text-xs">Request Garage Finance</a>
     </div>
 
     <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
     <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
     <div x-show="!err && bookings.length === 0" x-cloak class="ein-card p-8 text-center text-sm text-slate-500">No bookings scheduled yet.</div>
 
+    <div class="flex flex-wrap gap-2 mb-4">
+      <input type="search" x-model="search" class="ein-input text-sm sm:max-w-xs" placeholder="Search customer, vehicle or service" aria-label="Search bookings" />
+      <select x-model="stage" aria-label="Booking status" class="ein-input text-sm sm:max-w-48">
+        <option value="">All statuses</option>
+        <template x-for="status in ['scheduled','quoted','approved','in_progress','completed','cancelled']">
+          <option :value="status" x-text="status.replace('_',' ')"></option>
+        </template>
+      </select>
+    </div>
     <div class="space-y-4">
-      <template x-for="b in bookings" :key="b._id">
+      <template x-for="b in filtered" :key="b._id">
         <div class="ein-card p-5 space-y-4">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -27,8 +36,8 @@ import AppLayout from '../layouts/AppLayout.astro';
               <span class="ein-badge capitalize" :class="b.status === 'completed' || b.status === 'approved' ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="b.status.replace('_', ' ')"></span>
               <span x-show="b.paymentStatus === 'paid'" class="ein-badge ein-badge-ok">Paid</span>
               <a
-                x-show="b.paymentStatus !== 'paid' && b.price > 0"
-                :href="'/payments?purpose=garage_booking&amount=' + b.price + '&targetId=' + b._id + '&title=' + encodeURIComponent(b.serviceName + ' — ' + b.garageName)"
+                x-show="b.buyerId === $store.auth.user?.id && b.status === 'completed' && b.paymentStatus !== 'paid' && b.jobCard?.invoiceTotal > 0"
+                :href="'/payments?purpose=garage_booking&amount=' + b.jobCard?.invoiceTotal + '&targetId=' + b._id + '&title=' + encodeURIComponent(b.serviceName + ' — ' + b.garageName)"
                 class="ein-btn ein-btn-secondary text-xs py-1"
               >Pay via PayStation</a>
             </div>
@@ -41,7 +50,7 @@ import AppLayout from '../layouts/AppLayout.astro';
               <span class="ein-badge" :class="b.quotation?.approvedByCustomer ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="b.quotation?.approvedByCustomer ? 'Owner Approved (' + (b.quotation?.approvedVia || 'verified') + ')' : 'Awaiting Owner Approval'"></span>
             </div>
 
-            <div x-show="!b.quotation?.approvedByCustomer" class="flex flex-wrap items-center gap-2 pt-1">
+            <div x-show="b.status === 'quoted'" class="flex flex-wrap items-center gap-2 pt-1">
               <!-- Owner direct approve -->
               <button
                 type="button"
@@ -51,7 +60,7 @@ import AppLayout from '../layouts/AppLayout.astro';
               >Approve Quotation (Owner)</button>
               <!-- Garage 4-digit SMS code verification -->
               <form
-                x-show="['garage','admin'].includes($store.auth.user?.role)"
+                x-show="b.canManage"
                 @submit.prevent="verifyCode(b)"
                 class="flex items-center gap-2"
               >
@@ -65,22 +74,25 @@ import AppLayout from '../layouts/AppLayout.astro';
           <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200/70">
             <button
               type="button"
-              x-show="['garage','admin'].includes($store.auth.user?.role) && ['scheduled','quoted'].includes(b.status)"
+              x-show="b.canManage && ['scheduled','quoted'].includes(b.status)"
               @click="b._showQuote = !b._showQuote"
               class="ein-btn ein-btn-secondary text-xs py-1"
             >Submit Quote (4-Digit SMS)</button>
             <button
               type="button"
-              x-show="['garage','admin'].includes($store.auth.user?.role) && ['scheduled','approved','quoted'].includes(b.status)"
+              x-show="b.canManage && ['scheduled','approved'].includes(b.status)"
               @click="setStatus(b._id, 'in_progress')"
               class="ein-btn ein-btn-secondary text-xs py-1"
             >Start Work</button>
             <button
               type="button"
-              x-show="['garage','admin'].includes($store.auth.user?.role) && b.status !== 'completed'"
+              x-show="b.canManage && b.status === 'in_progress'"
               @click="b._showComplete = !b._showComplete"
               class="ein-btn ein-btn-primary text-xs py-1"
-            >Complete Job Card</button>
+            >Edit Job Card</button>
+            <button type="button" x-show="['scheduled','quoted','approved'].includes(b.status)"
+              @click="if (confirm('Cancel this booking?')) setStatus(b._id, 'cancelled')"
+              class="ein-btn ein-btn-ghost text-xs text-red-700">Cancel booking</button>
           </div>
 
           <!-- Inline Quote Form -->
@@ -90,11 +102,47 @@ import AppLayout from '../layouts/AppLayout.astro';
             <button type="submit" class="ein-btn ein-btn-primary text-xs">Send Quote + Code</button>
           </form>
 
-          <!-- Inline Job Card Completion Form -->
-          <form x-show="b._showComplete" x-cloak @submit.prevent="completeJob(b)" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 pt-2">
-            <input type="text" x-model="b._workDone" required placeholder="Work completed summary" class="ein-input text-xs sm:col-span-2" />
-            <input type="text" x-model="b._partsUsed" placeholder="Parts replaced" class="ein-input text-xs" />
-            <button type="submit" class="ein-btn ein-btn-primary text-xs">Save Verified Record</button>
+          <div x-show="b.jobCard && !b._showComplete" class="rounded-xl bg-slate-50 p-4 space-y-1 text-sm">
+            <p class="font-semibold" x-text="b.status === 'completed' ? 'Completed job card' : 'Work in progress'"></p>
+            <p x-text="b.jobCard?.workCompleted"></p>
+            <p class="text-xs text-slate-600" x-text="'Parts · ' + (b.jobCard?.partsUsed || 'None')"></p>
+            <p class="text-xs text-slate-600" x-show="b.jobCard?.laborHours" x-text="'Labor · ' + b.jobCard?.laborHours + ' h'"></p>
+            <p class="text-xs text-slate-600" x-text="'Total · ' + window.msFmt.bdt(b.jobCard?.invoiceTotal)"></p>
+          </div>
+          <form x-show="b._showComplete && b.canManage && b.status === 'in_progress'" x-cloak
+            @submit.prevent="saveCard(b, $event.submitter?.value === 'complete')" class="space-y-4 border-t pt-4 text-sm">
+            <label class="block font-medium">Work summary
+              <textarea x-model="b._workDone" maxlength="500" required rows="2" class="ein-input mt-1"></textarea>
+            </label>
+            <div class="grid gap-5 md:grid-cols-2">
+              <fieldset class="space-y-2 min-w-0">
+                <legend class="font-semibold">Labor · <span x-text="b._labor.reduce((sum, row) => sum + Number(row.hours || 0), 0)"></span> h</legend>
+                <template x-for="(row, i) in b._labor" :key="i">
+                  <div class="flex gap-2">
+                    <input required maxlength="80" class="ein-input min-w-0" placeholder="Mechanic" aria-label="Mechanic" x-model="row.mechanic" />
+                    <input required class="ein-input max-w-24" type="number" min="0.25" max="24" step="0.25" placeholder="Hours" aria-label="Labor hours" x-model.number="row.hours" />
+                    <button type="button" aria-label="Remove labor entry" :disabled="b._labor.length === 1" @click="b._labor.splice(i,1)" class="px-2 disabled:opacity-30">×</button>
+                  </div>
+                </template>
+                <button type="button" @click="b._labor.push({mechanic:'',hours:null})" class="ein-btn ein-btn-secondary text-xs">Add labor</button>
+              </fieldset>
+              <fieldset class="space-y-2 min-w-0">
+                <legend class="font-semibold">Parts used</legend>
+                <template x-for="(row, i) in b._parts" :key="i">
+                  <div class="flex gap-2">
+                    <input required maxlength="100" class="ein-input min-w-0" placeholder="Part name or code" aria-label="Part name" x-model="row.name" />
+                    <input required class="ein-input max-w-24" type="number" min="1" max="10000" step="1" aria-label="Quantity" x-model.number="row.quantity" />
+                    <button type="button" aria-label="Remove part" @click="b._parts.splice(i,1)" class="px-2">×</button>
+                  </div>
+                </template>
+                <button type="button" @click="b._parts.push({name:'',quantity:1})" class="ein-btn ein-btn-secondary text-xs">Add part</button>
+              </fieldset>
+            </div>
+            <div class="flex flex-wrap gap-2">
+              <button type="submit" :disabled="b._saving" class="ein-btn ein-btn-secondary text-xs">Save progress</button>
+              <button type="submit" value="complete" :disabled="b._saving" class="ein-btn ein-btn-primary text-xs">Complete job</button>
+            </div>
+            <p role="status" class="text-xs text-slate-600" x-text="b._feedback"></p>
           </form>
         </div>
       </template>
@@ -104,21 +152,28 @@ import AppLayout from '../layouts/AppLayout.astro';
   <script is:inline>
     function garageDash() {
       return {
-        bookings: [],
+        bookings: [], search: '', stage: '',
+        get filtered() {
+          return this.bookings.filter(b => (!this.stage || b.status === this.stage) &&
+            [b.buyerName, b.vehicleInfo, b.serviceName].join(' ').toLowerCase().includes(this.search.trim().toLowerCase()));
+        },
         msg: '',
         err: '',
         async load() {
           try {
             const d = await window.msApi.get('/api/bookings');
-            this.bookings = (d.items || []).map((b) => ({
+            const drafts = new Map(this.bookings.filter(b => b._showComplete).map(b => [b._id, b]));
+            this.bookings = (d.items || []).map((b) => drafts.get(b._id) || ({
               ...b,
               _showQuote: false,
               _showComplete: false,
               _quoteAmount: b.price || 3500,
               _quoteNotes: '',
               _codeInput: '',
-              _workDone: b.serviceName || '',
-              _partsUsed: '',
+              _workDone: b.jobCard?.workCompleted || '',
+              _labor: structuredClone(b.jobCard?.labor || [{ mechanic: '', hours: null }]),
+              _parts: structuredClone(b.jobCard?.parts || []),
+              _saving: false, _feedback: '',
             }));
           } catch (e) { this.err = e.message; }
         },
@@ -126,9 +181,14 @@ import AppLayout from '../layouts/AppLayout.astro';
           this.msg = ''; this.err = '';
           try {
             const d = await window.msApi.post('/api/quotations', { bookingId: b._id, amount: b._quoteAmount, notes: b._quoteNotes });
-            this.msg = d.demoApprovalCode
-              ? `Quotation sent! (Local SMS Simulation — Owner 4-digit code: ${d.demoApprovalCode})`
-              : `Quotation sent to owner's phone (${d.smsStatus}).`;
+            if (!d.smsSent) {
+              this.err = 'Quote saved. SMS unavailable. The owner can approve in My Bookings.';
+            } else if (d.demoApprovalCode) {
+              this.msg = 'Quote saved. Simulated approval code: ' + d.demoApprovalCode;
+            } else {
+              this.msg = 'Quote saved. Approval SMS submitted.';
+            }
+
             await this.load();
           } catch (e) { this.err = e.message; }
         },
@@ -156,20 +216,23 @@ import AppLayout from '../layouts/AppLayout.astro';
             await this.load();
           } catch (e) { this.err = e.message; }
         },
-        async completeJob(b) {
-          this.msg = ''; this.err = '';
+        async saveCard(b, complete) {
+          if (b._saving || (complete && !confirm('Complete this job and lock the job card?'))) return;
+          b._saving = true;
+          b._feedback = '';
           try {
-            const d = await window.msApi.patch('/api/bookings/' + b._id, {
-              status: 'completed',
-              workCompleted: b._workDone,
-              partsUsed: b._partsUsed,
-              invoiceTotal: b.price,
+            const result = await window.msApi.patch('/api/bookings/' + b._id, {
+              status: complete ? 'completed' : 'in_progress',
+              workCompleted: b._workDone, labor: b._labor, parts: b._parts, revision: b.revision || 0,
             });
-            this.msg = d.serviceRecord
-              ? 'Job card completed and Verified Service Record appended to Vehicle Digital Passport!'
-              : 'Job card marked completed.';
-            await this.load();
-          } catch (e) { this.err = e.message; }
+            b.jobCard = result.jobCard;
+            b.revision = result.revision;
+            b.status = result.status;
+            b._showComplete = !complete;
+            b._feedback = 'Progress saved.';
+            if (complete) this.msg = result.serviceRecord ? 'Job completed and saved to the vehicle passport.' : 'Job completed.';
+          } catch (e) { b._feedback = e.message; }
+          finally { b._saving = false; }
         },
       };
     }
