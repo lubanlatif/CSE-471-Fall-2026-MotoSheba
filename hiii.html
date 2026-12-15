@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MotoSheba — Software Architecture &amp; System Diagrams</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #0f766e;
+      --accent-soft: #f0fdfa;
+      --accent-border: #99f6e4;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 16px rgba(15, 23, 42, 0.04);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+
+    /* Sticky Top Navigation */
+    header.topbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(15, 23, 42, 0.96);
+      backdrop-filter: blur(8px);
+      color: #f8fafc;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+      padding: 12px 24px;
+    }
+
+    .topbar-inner {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1rem;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-badge {
+      background: #14b8a6;
+      color: #042f2e;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    nav.toc-nav {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    nav.toc-nav a {
+      color: #cbd5e1;
+      text-decoration: none;
+      font-size: 0.82rem;
+      padding: 5px 10px;
+      border-radius: 6px;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    nav.toc-nav a:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+    }
+
+    .btn-print {
+      background: #14b8a6;
+      color: #042f2e;
+      border: none;
+      border-radius: 7px;
+      padding: 7px 14px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .btn-print:hover {
+      background: #2dd4bf;
+    }
+
+    /* Main Container */
+    main {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 32px 24px 72px;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #134e4a 100%);
+      color: #ffffff;
+      border-radius: 16px;
+      padding: 36px 40px;
+      margin-bottom: 32px;
+      box-shadow: var(--shadow);
+    }
+
+    .hero h1 {
+      margin: 0 0 10px;
+      font-size: 2rem;
+      letter-spacing: -0.02em;
+    }
+
+    .hero p {
+      margin: 0 0 20px;
+      color: #cbd5e1;
+      max-width: 820px;
+      font-size: 0.98rem;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+    }
+
+    .meta-pill {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.82rem;
+    }
+
+    .meta-pill strong {
+      display: block;
+      color: #5eead4;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 2px;
+    }
+
+    /* Diagram Card */
+    section.diagram-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px 30px;
+      margin-bottom: 28px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 76px;
+    }
+
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+
+    .section-num {
+      display: inline-block;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-border);
+      font-weight: 700;
+      font-size: 0.76rem;
+      padding: 2px 10px;
+      border-radius: 999px;
+      margin-right: 10px;
+      vertical-align: middle;
+    }
+
+    .section-head h2 {
+      margin: 0;
+      font-size: 1.38rem;
+      letter-spacing: -0.015em;
+    }
+
+    .section-tag {
+      font-size: 0.78rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    .section-desc {
+      margin: 0 0 18px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .sub-heading {
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--text);
+      margin: 22px 0 10px;
+    }
+
+    .diagram-box {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 20px 14px;
+      overflow-x: auto;
+      text-align: center;
+    }
+
+    .diagram-box .mermaid {
+      display: inline-block;
+      min-width: 100%;
+    }
+
+    .diagram-box svg {
+      max-width: 100%;
+      height: auto !important;
+    }
+
+    .legend {
+      margin-top: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .legend span {
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      border-radius: 6px;
+      padding: 3px 9px;
+    }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.82rem;
+      margin-top: 32px;
+    }
+
+    /* Print / Save-as-PDF Styles */
+    @media print {
+      header.topbar,
+      .btn-print {
+        display: none !important;
+      }
+
+      body {
+        background: #ffffff;
+      }
+
+      main {
+        max-width: 100%;
+        padding: 0;
+      }
+
+      .hero {
+        box-shadow: none;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+        page-break-after: always;
+      }
+
+      section.diagram-card {
+        box-shadow: none;
+        border: 1px solid #cbd5e1;
+        page-break-inside: avoid;
+        break-inside: avoid;
+        page-break-before: always;
+        break-before: page;
+        padding: 18px 20px;
+        margin: 0 0 16px;
+      }
+
+      section.diagram-card:first-of-type {
+        page-break-before: auto;
+        break-before: auto;
+      }
+
+      .diagram-box {
+        overflow: visible;
+        border: none;
+        padding: 8px 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span>MotoSheba System Diagrams</span>
+        <span class="brand-badge">CSE-471</span>
+      </div>
+      <nav class="toc-nav">
+        <a href="#component">1. Component</a>
+        <a href="#class">2. Class</a>
+        <a href="#sequence">3. Sequence</a>
+        <a href="#activity">4. Activity</a>
+        <a href="#state">5. State</a>
+        <a href="#usecase">6. Use Case</a>
+        <a href="#dfd">7. DFD</a>
+      </nav>
+      <button class="btn-print" onclick="window.print()">Print / Save as PDF</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="hero">
+      <h1>MotoSheba — Complete Software Architecture &amp; UML Diagrams</h1>
+      <p>
+        Unified architectural specification for the MotoSheba automotive ecosystem in Bangladesh,
+        covering the Astro static frontend, modular Python FastAPI backend, MongoDB Atlas database,
+        and third-party integrations (Resend, BulkBDSMS, PayStation, Google Calendar, Maps, and Vision).
+      </p>
+      <div class="meta-grid">
+        <div class="meta-pill">
+          <strong>Frontend</strong>
+          Astro 7 Static (53 Pages) + Alpine.js + Leaflet + Tesseract.js
+        </div>
+        <div class="meta-pill">
+          <strong>Backend</strong>
+          FastAPI (14 Domain Modules, 87 OpenAPI Paths)
+        </div>
+        <div class="meta-pill">
+          <strong>Database</strong>
+          MongoDB Atlas (motosheba — 51 Collections, 80 Indexes)
+        </div>
+        <div class="meta-pill">
+          <strong>Integrations</strong>
+          Resend, BulkBDSMS, PayStation, Google Calendar / Maps / Vision
+        </div>
+      </div>
+    </div>
+
+    <!-- 1. COMPONENT DIAGRAM -->
+    <section id="component" class="diagram-card">
+      <div class="section-head">
+        <h2><span class="section-num">Diagram 1</span>Component Diagram</h2>
+        <span class="section-tag">System Architecture &amp; Deployment Boundaries</span>
+      </div>
+      <p class="section-desc">
+        Shows the structural decomposition of MotoSheba across the static Astro presentation tier,
+        FastAPI modular API tier, external integration adapters, MongoDB Atlas persistence tier,
+        and third-party service providers.
+      </p>
+      <div class="diagram-box">
+        <div class="mermaid">
+flowchart TB
+  subgraph Client["Client Tier — Astro 7 Static Frontend (Vercel / :4321)"]
+    direction LR
+    UI["Astro Pages (53 Routes)<br/>Marketplace, Workshop, Finance, Admin"]
+    APIJS["api.js Client &amp; Alpine Auth Store<br/>ms_token HttpOnly Cookie / Bearer"]
+    OCRClient["Browser OCR Engine<br/>Tesseract.js + PDF.js"]
+    MapUI["Interactive Workshop Map<br/>Leaflet + OpenStreetMap"]
+  end
+
+  Proxy["API Gateway / Proxy<br/>Vercel Rewrites &amp; Vite /api/* Proxy"]
+
+  subgraph Backend["Application Tier — FastAPI Modular Backend (:8000)"]
+    direction TB
+    subgraph Core["Core Infrastructure (backend/app/core/)"]
+      Config["Settings &amp; Config"]
+      AuthDep["JWT &amp; RBAC Dependencies"]
+      ExHandler["Error Contract Handler<br/>{error, detail}"]
+      AuditLog["Audit Logger"]
+    end
+
+    subgraph Modules["Domain Modules (backend/app/modules/)"]
+      direction LR
+      M1["auth &amp; admin"]
+      M2["vehicles &amp; marketplace"]
+      M3["garages &amp; appointments"]
+      M4["workshop &amp; B2B credit"]
+      M5["inspections (150-pt + ReportLab PDF)"]
+      M6["finance &amp; insurance"]
+      M7["payments &amp; notifications"]
+      M8["ai &amp; documents"]
+    end
+
+    subgraph Adapters["Integration Adapters (backend/app/integrations/)"]
+      direction LR
+      A_Resend["resend.py"]
+      A_SMS["bulksmsbd.py"]
+      A_Pay["paystation.py"]
+      A_GCal["google_calendar.py"]
+      A_GMaps["google_maps.py"]
+      A_GVis["google_vision.py"]
+      A_Prov["provider_adapter.py"]
+    end
+  end
+
+  subgraph DataTier["Persistence Tier"]
+    Mongo[("MongoDB Atlas<br/>Database: motosheba<br/>51 Collections / 80 Indexes<br/>PyMongo AsyncMongoClient")]
+  end
+
+  subgraph External["External Third-Party Services"]
+    direction LR
+    ExtResend["Resend Email API<br/>+ Svix Webhooks"]
+    ExtSMS["BulkBDSMS Gateway"]
+    ExtPay["PayStation Gateway<br/>+ IPN Webhook"]
+    ExtGoogle["Google APIs<br/>Calendar v3 / Maps / Vision"]
+  end
+
+  UI --> APIJS
+  UI --> OCRClient
+  UI --> MapUI
+  APIJS -->|"HTTPS JSON /api/*"| Proxy
+  Proxy -->|"Forward /api/*"| Core
+  Core --> Modules
+  Modules --> Adapters
+  Modules --> Mongo
+  Core --> Mongo
+
+  A_Resend --> ExtResend
+  A_SMS --> ExtSMS
+  A_Pay --> ExtPay
+  A_GCal --> ExtGoogle
+  A_GMaps --> ExtGoogle
+  A_GVis --> ExtGoogle
+        </div>
+      </div>
+      <div class="legend">
+        <span>Frontend: frontend/src/pages (53 routes)</span>
+        <span>Backend: backend/app/main.py (14 routers)</span>
+        <span>DB Driver: PyMongo AsyncMongoClient</span>
+      </div>
+    </section>
+
+    <!-- 2. CLASS DIAGRAM -->
+    <section id="class" class="diagram-card">
+      <div class="section-head">
+        <h2><span class="section-num">Diagram 2</span>Class Diagram</h2>
+        <span class="section-tag">Core Domain Model &amp; Relationships</span>
+      </div>
+      <p class="section-desc">
+        Represents the primary domain entities persisted in MongoDB Atlas (<code>motosheba</code>),
+        their key attributes, core operations, and cross-module relationships.
+      </p>
+      <div class="diagram-box">
+        <div class="mermaid">
+classDiagram
+  direction TB
+
+  class User {
+    +ObjectId _id
+    +String email
+    +String passwordHash
+    +String name
+    +String role
+    +String status
+    +verifyPassword(plain) bool
+    +signJwt() String
+  }
+
+  class Profile {
+    +ObjectId _id
+    +String userId
+    +String city
+    +String businessName
+    +String verificationStatus
+    +updateProfile(data)
+  }
+
+  class Vehicle {
+    +ObjectId _id
+    +String ownerId
+    +String make
+    +String model
+    +Int year
+    +String registrationNumber
+    +String chassisNo
+    +Int mileageKm
+    +computePredictiveHealth()
+    +getPublicPassport()
+  }
+
+  class Listing {
+    +ObjectId _id
+    +String sellerId
+    +String title
+    +Float price
+    +String condition
+    +String chassisNo
+    +String status
+    +flagDuplicateChassis()
+    +moderate(decision)
+  }
+
+  class Garage {
+    +ObjectId _id
+    +String ownerId
+    +String name
+    +String city
+    +Float lat
+    +Float lng
+    +Bool verified
+    +findNearby(lat, lng, radius)
+  }
+
+  class Appointment {
+    +ObjectId _id
+    +String garageId
+    +String customerId
+    +String vehicleId
+    +String bayId
+    +String mechanicId
+    +String date
+    +String startTime
+    +String status
+    +checkSlotConflict() bool
+    +syncGoogleCalendar()
+  }
+
+  class RepairOrder {
+    +ObjectId _id
+    +String garageId
+    +String customerId
+    +String appointmentId
+    +String vehicleId
+    +String assignedMechanicId
+    +String status
+    +String internalNotes
+    +advanceStage(nextStatus)
+    +stripInternalNotes()
+  }
+
+  class Invoice {
+    +ObjectId _id
+    +String invoiceNumber
+    +String repairOrderId
+    +String garageId
+    +String customerId
+    +Float totalAmount
+    +String paymentStatus
+    +syncToVehiclePassport()
+  }
+
+  class DigitalInspection {
+    +ObjectId _id
+    +String referenceCode
+    +String vehicleId
+    +String inspectorId
+    +Int mileageKm
+    +List responses_150
+    +String status
+    +computeSummary()
+    +exportPdfBytes() Bytes
+  }
+
+  class Payment {
+    +ObjectId _id
+    +String invoiceNumber
+    +String userId
+    +String purpose
+    +String targetId
+    +Float amount
+    +String status
+    +initiatePayStation()
+    +verifyAndSettle()
+    +refund()
+  }
+
+  class FinanceApplication {
+    +ObjectId _id
+    +String applicantId
+    +String providerId
+    +String type
+    +Float requestedAmount
+    +String status
+    +calculateEmi()
+    +underwriteDecision()
+  }
+
+  class InsurancePolicy {
+    +ObjectId _id
+    +String policyNumber
+    +String holderId
+    +String vehicleId
+    +String coverageType
+    +Date renewalDate
+    +String status
+    +calculatePremium()
+  }
+
+  class Notification {
+    +ObjectId _id
+    +String userId
+    +String eventKey
+    +String channel
+    +String dedupeKey
+    +String status
+    +dispatchViaResendOrSms()
+  }
+
+  User "1" --> "1" Profile : has
+  User "1" --> "0..*" Vehicle : owns
+  User "1" --> "0..*" Listing : posts
+  User "1" --> "0..*" Garage : manages
+  User "1" --> "0..*" Appointment : books
+  User "1" --> "0..*" Payment : initiates
+  User "1" --> "0..*" FinanceApplication : submits
+  User "1" --> "0..*" InsurancePolicy : holds
+  User "1" --> "0..*" Notification : receives
+
+  Vehicle "1" --> "0..*" DigitalInspection : undergoes
+  Vehicle "1" --> "0..*" RepairOrder : serviced in
+  Vehicle "1" --> "0..*" InsurancePolicy : covered by
+
+  Garage "1" --> "0..*" Appointment : hosts
+  Garage "1" --> "0..*" RepairOrder : executes
+  Appointment "1" --> "0..1" RepairOrder : creates
+  RepairOrder "1" --> "0..1" Invoice : bills
+  Invoice "1" --> "0..*" Payment : settled by
+        </div>
+      </div>
+      <div class="legend">
+        <span>Roles: buyer, seller, dealer, garage, mechanic, provider, admin</span>
+        <span>Keys: BSON ObjectId _id + string foreign keys</span>
+      </div>
+    </section>
+
+    <!-- 3. SEQUENCE DIAGRAM -->
+    <section id="sequence" class="diagram-card">
+      <div class="section-head">
+        <h2><span class="section-num">Diagram 3</span>Sequence Diagram</h2>
+        <span class="section-tag">Appointment Booking, Repair Order, Invoicing &amp; PayStation Settlement</span>
+      </div>
+      <p class="section-desc">
+        Illustrates the complete end-to-end runtime interaction when a customer books a workshop slot,
+        the garage completes a repair and generates an invoice, and the customer settles payment via PayStation.
+      </p>
+      <div class="diagram-box">
+        <div class="mermaid">
+sequenceDiagram
+  autonumber
+  actor Customer
+  participant Frontend as Astro Frontend (api.js)
+  participant API as FastAPI Backend
+  participant DB as MongoDB Atlas
+  participant GCal as Google Calendar v3
+  participant Pay as PayStation Gateway
+  participant Notify as Resend / BulkBDSMS
+
+  Customer->>Frontend: Select garage, bay, mechanic &amp; time slot
+  Frontend->>API: POST /api/appointments (with ms_token cookie)
+  API->>DB: Verify JWT &amp; check bay/mechanic slot conflicts
+  alt Slot already booked
+    DB-->>API: Conflict found
+    API-->>Frontend: 409 Conflict {error, detail}
+    Frontend-->>Customer: Prompt to choose another slot
+  else Slot available
+    API->>DB: Insert Appointment + auto-create RepairOrder (Pending)
+    API->>GCal: Create calendar event (Asia/Dhaka)
+    GCal-->>API: externalEventId
+    API->>DB: Save calendarEvents record
+    API->>Notify: Dispatch appointment confirmation (Email/SMS)
+    API-->>Frontend: 201 Created (appointment + repairOrder)
+    Frontend-->>Customer: Show booking confirmation
+  end
+
+  Note over API,DB: Garage Mechanic completes 9-stage repair workflow
+  API->>DB: POST /api/workshop/invoices (idempotent invoice + Vehicle Passport sync)
+
+  Customer->>Frontend: Click "Pay Now" on Invoice
+  Frontend->>API: POST /api/payments/initiate {purpose: "invoice", targetId}
+  API->>DB: Check duplicate active payment &amp; create Payment (pending)
+  API->>Pay: Initiate transaction (merchant credentials / sandbox)
+  Pay-->>API: paymentUrl
+  API-->>Frontend: 200 OK {paymentUrl, invoiceNumber}
+  Frontend-->>Customer: Redirect to PayStation / Sandbox checkout
+
+  Customer->>Pay: Complete payment (bKash / Card / Sandbox)
+  Pay->>API: POST /api/payments/webhook (IPN callback)
+  Frontend->>API: GET /api/payments/verify?invoiceNumber=...
+  API->>Pay: Server-side transaction verification
+  Pay-->>API: Status = Successful
+  API->>DB: Atomic idempotent settlement (Payment=paid, Invoice=paid)
+  API->>Notify: Send payment receipt via Resend &amp; BulkBDSMS
+  API-->>Frontend: 200 OK {status: "paid", receipt}
+  Frontend-->>Customer: Display verified receipt &amp; updated Passport
+        </div>
+      </div>
+      <div class="legend">
+        <span>Double-booking protected via bay/mechanic conflict check</span>
+        <span>Settlement is atomic and idempotent across webhook + verify</span>
+      </div>
+    </section>
+
+    <!-- 4. ACTIVITY DIAGRAM -->
+    <section id="activity" class="diagram-card">
+      <div class="section-head">
+        <h2><span class="section-num">Diagram 4</span>Activity Diagram</h2>
+        <span class="section-tag">End-to-End Service, 150-Point Inspection &amp; Settlement Workflow</span>
+      </div>
+      <p class="section-desc">
+        Models the operational control flow from vehicle discovery or workshop booking through
+        inspection/repair execution, document AI verification, invoicing, and payment settlement.
+      </p>
+      <div class="diagram-box">
+        <div class="mermaid">
+flowchart TD
+  Start(["Start"]) --> AuthCheck{"User Authenticated?"}
+  AuthCheck -- "No" --> Login["Sign In / Register<br/>Set ms_token HttpOnly Cookie"]
+  Login --> ChoosePath
+  AuthCheck -- "Yes" --> ChoosePath{"Select Workflow"}
+
+  ChoosePath -- "Workshop Service" --> Locate["Search Nearby Garages<br/>(GPS / Gazetteer + Map)"]
+  Locate --> SlotCheck{"Bay &amp; Mechanic<br/>Slot Available?"}
+  SlotCheck -- "No" --> Locate
+  SlotCheck -- "Yes" --> BookAppt["Create Appointment,<br/>Sync Google Calendar &amp;<br/>Auto-Create RepairOrder"]
+  BookAppt --> RepairExec["Execute 9-Stage Repair<br/>(Job Card, Labor, Parts)"]
+  RepairExec --> GenInv["Generate Idempotent Invoice &amp;<br/>Sync Vehicle Digital Passport"]
+  GenInv --> InitPay["Initiate PayStation Payment"]
+
+  ChoosePath -- "150-Pt Inspection" --> CreateInsp["Start 150-Point Inspection<br/>(12 Categories)"]
+  CreateInsp --> ScoreInsp["Compute Condition Summary<br/>&amp; Critical Findings"]
+  ScoreInsp --> PdfOut["Generate Multi-Page PDF<br/>(ReportLab) &amp; Link Passport"]
+  PdfOut --> Done
+
+  ChoosePath -- "Document / AI Check" --> ScanDoc["Upload / Browser OCR<br/>(English + Bangla Tesseract.js)"]
+  ScanDoc --> ConsentCheck{"User Consent<br/>Granted?"}
+  ConsentCheck -- "No" --> RejectDoc["Return 400 Validation Error"] --> Done
+  ConsentCheck -- "Yes" --> CrossCheck["AI Cross-Check &amp;<br/>Duplicate Chassis Detection"]
+  CrossCheck --> Flagged{"Discrepancy<br/>Detected?"}
+  Flagged -- "Yes" --> AdminQueue["Create aiFlag for<br/>Admin Moderation Queue"] --> Done
+  Flagged -- "No" --> VerifiedDoc["Mark Document Verified"] --> Done
+
+  InitPay --> PayVerify{"Server-Side<br/>PayStation Verified?"}
+  PayVerify -- "No" --> PayFail["Mark Payment Failed /<br/>Allow Retry"] --> Done
+  PayVerify -- "Yes" --> Settle["Settle Target Record<br/>(Invoice / Reservation / Loan)"]
+  Settle --> SendNotif["Dispatch Notification<br/>(Resend Email + BulkBDSMS)"]
+  SendNotif --> Done(["End"])
+        </div>
+      </div>
+      <div class="legend">
+        <span>Covers Workshop, 150-Point Inspection, AI Document OCR, and PayStation Settlement</span>
+      </div>
+    </section>
+
+    <!-- 5. STATE DIAGRAM -->
+    <section id="state" class="diagram-card">
+      <div class="section-head">
+        <h2><span class="section-num">Diagram 5</span>State Diagram</h2>
+        <span class="section-tag">Repair Order (9-Stage) &amp; Payment Transaction Lifecycles</span>
+      </div>
+      <p class="section-desc">
+        Captures the exact state transitions enforced by MotoSheba's Workshop module
+        (<code>backend/app/modules/workshop/</code>) and PayStation Payment module
+        (<code>backend/app/modules/payments/</code>).
+      </p>
+
+      <div class="sub-heading">5A. Workshop Repair Order State Machine (9-Stage Lifecycle)</div>
+      <div class="diagram-box">
+        <div class="mermaid">
+stateDiagram-v2
+  [*] --> Pending : Appointment booked / Walk-in order created
+  Pending --> CheckedIn : Vehicle arrives at bay
+  Pending --> Cancelled : Customer or garage cancels
+
+  CheckedIn --> Diagnosing : Mechanic assigned
+  Diagnosing --> AwaitingApproval : Estimate &amp; parts list sent
+  AwaitingApproval --> InProgress : Customer approves estimate
+  AwaitingApproval --> Cancelled : Customer declines repair
+
+  InProgress --> WaitingForParts : B2B wholesale part ordered
+  WaitingForParts --> InProgress : Parts received at workshop
+  InProgress --> QualityCheck : Work &amp; labor records completed
+
+  QualityCheck --> InProgress : Rework required
+  QualityCheck --> ReadyForPickup : QC passed &amp; invoice generated
+
+  ReadyForPickup --> Delivered : Invoice paid &amp; vehicle handed over
+  Delivered --> [*] : Synced to Vehicle Digital Passport
+  Cancelled --> [*]
+        </div>
+      </div>
+
+      <div class="sub-heading">5B. PayStation Payment Transaction State Machine</div>
+      <div class="diagram-box">
+        <div class="mermaid">
+stateDiagram-v2
+  [*] --> Initiated : POST /api/payments/initiate
+  Initiated --> Processing : Redirected to PayStation / Sandbox
+  Initiated --> Cancelled : User abandons checkout
+
+  Processing --> VerifiedPaid : Server-side verify / Webhook IPN success
+  Processing --> Failed : Gateway decline or verification mismatch
+
+  Failed --> Initiated : Customer retries payment
+  VerifiedPaid --> Refunded : Admin / authorized refund processed
+
+  VerifiedPaid --> [*] : Target settled &amp; receipt emailed
+  Refunded --> [*]
+  Cancelled --> [*]
+        </div>
+      </div>
+      <div class="legend">
+        <span>Customer views strip internal workshop notes at every RepairOrder state</span>
+        <span>VerifiedPaid triggers idempotent settlement</span>
+      </div>
+    </section>
+
+    <!-- 6. USE CASE DIAGRAM -->
+    <section id="usecase" class="diagram-card">
+      <div class="section-head">
+        <h2><span class="section-num">Diagram 6</span>Use Case Diagram</h2>
+        <span class="section-tag">Role-Based Capabilities Across All 7 MotoSheba Actors</span>
+      </div>
+      <p class="section-desc">
+        Maps every MotoSheba user role (Guest, Buyer/Customer, Seller/Dealer, Garage Manager,
+        Mechanic, Finance/Insurance Provider, and Administrator) to the platform's core functional use cases.
+      </p>
+      <div class="diagram-box">
+        <div class="mermaid">
+flowchart LR
+  %% Actors on Left
+  A_Guest(["Guest<br/>(Unauthenticated)"])
+  A_Buyer(["Buyer / Customer"])
+  A_Seller(["Seller / Dealer"])
+  A_Garage(["Garage Manager"])
+  A_Mech(["Mechanic"])
+  A_Prov(["Finance / Insurance<br/>Provider"])
+  A_Admin(["Administrator"])
+
+  subgraph System["MotoSheba Automotive Ecosystem"]
+    direction TB
+    UC1(("Browse &amp; Compare<br/>Vehicle Listings"))
+    UC2(("Locate Certified Garages<br/>&amp; View Public Passport"))
+    UC3(("Estimate EMI &amp;<br/>Run Finance/Insurance Matcher"))
+    UC4(("Manage Vehicles, Predictive<br/>Health &amp; Odometer OCR"))
+    UC5(("Book Service Appointments,<br/>SOS &amp; Warranty Complaints"))
+    UC6(("Reserve Cars, Pay via<br/>PayStation &amp; View Receipts"))
+    UC7(("Apply for Vehicle Loans,<br/>Insurance Quotes &amp; Claims"))
+    UC8(("Publish Listings, Used Parts<br/>&amp; Manage Buyer Inquiries"))
+    UC9(("Manage Workshop Portal,<br/>Bays, Invoices &amp; B2B Credit"))
+    UC10(("Apply for Garage<br/>Business Financing"))
+    UC11(("Execute 9-Stage Job Cards<br/>&amp; 150-Pt Digital Inspections"))
+    UC12(("Review Underwriting Queue,<br/>Issue Policies &amp; Process Claims"))
+    UC13(("Moderate Listings, AI Flags,<br/>Verify Profiles &amp; Audit Logs"))
+  end
+
+  A_Guest --- UC1
+  A_Guest --- UC2
+  A_Guest --- UC3
+
+  A_Buyer --- UC1
+  A_Buyer --- UC2
+  A_Buyer --- UC3
+  A_Buyer --- UC4
+  A_Buyer --- UC5
+  A_Buyer --- UC6
+  A_Buyer --- UC7
+
+  A_Seller --- UC8
+  A_Seller --- UC6
+
+  A_Garage --- UC9
+  A_Garage --- UC10
+  A_Garage --- UC11
+
+  A_Mech --- UC11
+
+  A_Prov --- UC12
+
+  A_Admin --- UC13
+  A_Admin --- UC12
+        </div>
+      </div>
+      <div class="legend">
+        <span>RBAC enforced via backend/app/core/dependencies.py</span>
+        <span>Garage ownership &amp; mechanic access enforced via assertGarageAccess()</span>
+      </div>
+    </section>
+
+    <!-- 7. DATA FLOW DIAGRAM (DFD) -->
+    <section id="dfd" class="diagram-card">
+      <div class="section-head">
+        <h2><span class="section-num">Diagram 7</span>Data Flow Diagram (DFD)</h2>
+        <span class="section-tag">Level 0 (Context) &amp; Level 1 (System Decomposition)</span>
+      </div>
+      <p class="section-desc">
+        Traces how data enters MotoSheba from users and external gateways, flows through the core
+        processing subsystems, and is persisted in MongoDB Atlas data stores.
+      </p>
+
+      <div class="sub-heading">7A. Level 0 — Context Diagram</div>
+      <div class="diagram-box">
+        <div class="mermaid">
+flowchart LR
+  E_Users["Customers, Sellers,<br/>Garages, Mechanics,<br/>Providers &amp; Admins"]
+  E_Pay["PayStation<br/>Payment Gateway"]
+  E_Msg["Resend Email &amp;<br/>BulkBDSMS Gateways"]
+  E_Google["Google APIs<br/>(Calendar, Maps, Vision)"]
+
+  P0(("0.0<br/>MotoSheba<br/>Platform"))
+
+  E_Users -->|"Requests, Credentials, Documents,<br/>Bookings, Listings, Claims"| P0
+  P0 -->|"Dashboards, PDF Reports, Passports,<br/>Quotes, Invoices, Receipts"| E_Users
+
+  P0 -->|"Payment Initiation &amp;<br/>Verify / Refund Calls"| E_Pay
+  E_Pay -->|"Checkout URL, IPN Webhooks &amp;<br/>Verification Status"| P0
+
+  P0 -->|"Transactional Emails &amp;<br/>BD SMS Alerts"| E_Msg
+  E_Msg -->|"Delivery Receipts &amp;<br/>Svix Webhooks"| P0
+
+  P0 -->|"Calendar Events, Geocode<br/>Queries, Odometer Images"| E_Google
+  E_Google -->|"Event IDs, Coordinates &amp;<br/>OCR Readings"| P0
+        </div>
+      </div>
+
+      <div class="sub-heading">7B. Level 1 — System Data Flow Diagram</div>
+      <div class="diagram-box">
+        <div class="mermaid">
+flowchart TB
+  %% External Entities
+  ExtUser["Platform Users<br/>(All 7 Roles)"]
+  ExtPay["PayStation Gateway"]
+  ExtComms["Resend &amp; BulkBDSMS"]
+  ExtGoogle["Google Calendar /<br/>Maps / Vision"]
+
+  %% Processes
+  P1(("1.0<br/>Auth, RBAC &amp;<br/>Admin Audit"))
+  P2(("2.0<br/>Marketplace &amp;<br/>Vehicle Health"))
+  P3(("3.0<br/>Garages, Appointments<br/>&amp; Workshop"))
+  P4(("4.0<br/>150-Pt Inspection<br/>&amp; AI OCR"))
+  P5(("5.0<br/>Finance, Matcher<br/>&amp; Insurance"))
+  P6(("6.0<br/>Payments &amp;<br/>Notifications"))
+
+  %% Data Stores
+  D1[("D1: users, profiles,<br/>auditLogs")]
+  D2[("D2: vehicles, listings,<br/>reservations, serviceRecords")]
+  D3[("D3: garages, appointments,<br/>repairOrders, invoices, b2b")]
+  D4[("D4: digitalInspections,<br/>inspectionReports, aiFlags")]
+  D5[("D5: applications, loans,<br/>quotes, policies, claims")]
+  D6[("D6: payments, notifications,<br/>templates, preferences")]
+
+  ExtUser -->|"Login / Register / Profile"| P1
+  P1 <--> D1
+
+  ExtUser -->|"Listings / Compare / Passport"| P2
+  P2 <--> D2
+  P2 <-->|"Odometer OCR"| ExtGoogle
+
+  ExtUser -->|"Book Slot / Repair Updates / B2B"| P3
+  P3 <--> D3
+  P3 -->|"Sync Service History"| D2
+  P3 <-->|"Calendar &amp; Geocoding"| ExtGoogle
+
+  ExtUser -->|"150-Pt Checklist / Doc Scan"| P4
+  P4 <--> D4
+  P4 -->|"Flagged Review"| P1
+
+  ExtUser -->|"EMI / Matcher / Loan / Claim"| P5
+  P5 <--> D5
+  P5 -->|"Read Vehicle &amp; Garage Evidence"| D2
+  P5 -->|"Read Garage Revenue"| D3
+
+  P2 -->|"Reservation Fee"| P6
+  P3 -->|"Workshop / B2B Invoice"| P6
+  P5 -->|"Policy Premium"| P6
+  P6 <--> D6
+  P6 <-->|"Initiate / Verify / IPN"| ExtPay
+  P6 <-->|"Send Email / SMS / Webhooks"| ExtComms
+  P6 -->|"Settlement Updates"| D3
+  P6 -->|"Receipts &amp; Alerts"| ExtUser
+        </div>
+      </div>
+      <div class="legend">
+        <span>Rectangles = External Entities</span>
+        <span>Circles = Processes</span>
+        <span>Cylinders = MongoDB Atlas Data Stores (51 collections grouped into D1-D6)</span>
+      </div>
+    </section>
+
+    <footer>
+      MotoSheba Architecture Diagrams &bull; Generated from the live Astro + FastAPI + MongoDB Atlas codebase &bull; Use <strong>Print / Save as PDF</strong> above to export as a single PDF.
+    </footer>
+  </main>
+
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: "base",
+      securityLevel: "loose",
+      flowchart: {
+        useMaxWidth: true,
+        htmlLabels: true,
+        curve: "basis",
+        padding: 14
+      },
+      sequence: {
+        useMaxWidth: true,
+        actorMargin: 40,
+        messageMargin: 32,
+        mirrorActors: false
+      },
+      themeVariables: {
+        primaryColor: "#f0fdfa",
+        primaryTextColor: "#0f172a",
+        primaryBorderColor: "#0f766e",
+        lineColor: "#334155",
+        secondaryColor: "#f1f5f9",
+        tertiaryColor: "#fffbeb",
+        fontFamily: "Inter, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, sans-serif",
+        fontSize: "13px"
+      }
+    });
+  </script>
+</body>
+</html>

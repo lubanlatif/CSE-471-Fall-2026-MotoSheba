@@ -1,0 +1,286 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="B2B Wholesale Parts & Trade Credit" description="Order genuine wholesale spare parts on 14–21 day trade credit, track purchase orders, repay via PayStation, and grow your MotoSheba Credit Score." active="b2b" robots="noindex,nofollow">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="b2bParts()" x-init="load()">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold text-slate-900">B2B Wholesale Parts &amp; Trade Credit</h1>
+        <p class="text-sm text-slate-500">Order fast-moving Bangladesh OEM parts on 14–21 day trade credit and build your bank-grade MotoSheba Credit Score.</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <a href="/workshop-portal" class="ein-btn ein-btn-secondary text-xs">Workshop OS</a>
+        <a href="/garage-financing" class="ein-btn ein-btn-primary text-xs">Apply for Bank Working Capital</a>
+      </div>
+    </div>
+
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+
+    <!-- Persistent Credit & Parts Health Bar -->
+    <div x-show="credit" x-cloak class="ein-card p-5 mb-6 bg-slate-900 text-white border-slate-800">
+      <div class="grid grid-cols-2 md:grid-cols-5 gap-4 items-center text-xs">
+        <div>
+          <p class="text-slate-400">MotoSheba Credit Score</p>
+          <p class="text-2xl font-bold mt-0.5 tabular-nums">
+            <span x-text="credit?.creditScore ?? 0"></span><span class="text-sm font-normal text-slate-400">/100</span>
+            <span class="ml-1.5 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-500/20 text-emerald-300" x-text="'Grade ' + (credit?.riskGrade || 'D')"></span>
+          </p>
+        </div>
+        <div>
+          <p class="text-slate-400">Trade Credit Tier</p>
+          <p class="text-base font-semibold capitalize mt-1" x-text="(credit?.account?.tier || 'locked') + ' (' + (credit?.account?.termDays || 0) + 'd)'"></p>
+          <span class="text-[10px] uppercase tracking-wider" :class="credit?.account?.status === 'active' ? 'text-emerald-400' : 'text-amber-400'" x-text="(credit?.account?.status || 'locked').replace('_', ' ')"></span>
+        </div>
+        <div>
+          <p class="text-slate-400">Available Parts Credit</p>
+          <p class="text-lg font-semibold text-emerald-400 tabular-nums mt-0.5" x-text="window.msFmt.bdt(credit?.account?.availableCreditBdt || 0)"></p>
+          <p class="text-[10px] text-slate-400" x-text="'Limit: ' + window.msFmt.bdt(credit?.account?.creditLimitBdt || 0)"></p>
+        </div>
+        <div>
+          <p class="text-slate-400">Next Credit Due</p>
+          <p class="text-sm font-semibold mt-1" x-text="credit?.account?.nextDueDate ? window.msFmt.date(credit.account.nextDueDate) : 'No balance due'"></p>
+          <p class="text-[10px] text-slate-400" x-text="'Used: ' + window.msFmt.bdt(credit?.account?.usedCreditBdt || 0)"></p>
+        </div>
+        <div>
+          <div class="flex items-center justify-between text-[11px] mb-1">
+            <span class="text-slate-300" x-text="credit?.nextTierGap?.nextTier ? ('Progress to ' + credit.nextTierGap.nextTier.toUpperCase()) : 'Max Tier Reached'"></span>
+            <span class="font-semibold" x-text="(credit?.nextTierGap?.progressPct ?? 0) + '%'"></span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-700 overflow-hidden">
+            <div class="h-full bg-emerald-400 rounded-full transition-all" :style="'width:' + (credit?.nextTierGap?.progressPct ?? 0) + '%'"></div>
+          </div>
+          <p class="text-[10px] text-slate-400 mt-1" x-show="credit?.nextTierGap?.nextTier" x-text="'30d Verified Vol: ' + window.msFmt.bdt(credit?.account?.metrics?.volume30d || 0)"></p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="flex flex-wrap gap-2 mb-6 border-b border-slate-200/80 pb-3">
+      <button type="button" @click="tab = 'catalog'" class="ein-btn text-xs" :class="tab === 'catalog' ? 'ein-btn-primary' : 'ein-btn-ghost'">Wholesale Catalog (<span x-text="catalog.length"></span>)</button>
+      <button type="button" @click="tab = 'orders'" class="ein-btn text-xs" :class="tab === 'orders' ? 'ein-btn-primary' : 'ein-btn-ghost'">Purchase Orders (<span x-text="orders.length"></span>)</button>
+      <button type="button" @click="tab = 'ledger'" class="ein-btn text-xs" :class="tab === 'ledger' ? 'ein-btn-primary' : 'ein-btn-ghost'">Credit Ledger (<span x-text="ledger.length"></span>)</button>
+    </div>
+
+    <!-- TAB 1: CATALOG + CART -->
+    <div x-show="tab === 'catalog'" x-cloak class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="lg:col-span-2 space-y-4">
+        <div class="ein-card p-3.5 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <input type="text" x-model="filters.q" @input.debounce.300ms="loadCatalog()" placeholder="Search SKU, OEM #, brand..." class="ein-input text-xs" />
+          <select x-model="filters.category" @change="loadCatalog()" class="ein-input text-xs">
+            <option value="">All Categories</option>
+            <option value="filters">Filters</option>
+            <option value="brakes">Brakes</option>
+            <option value="lubricants">Lubricants</option>
+            <option value="ignition">Ignition</option>
+            <option value="suspension">Suspension</option>
+          </select>
+          <input type="text" x-model="filters.model" @input.debounce.300ms="loadCatalog()" placeholder="Car model (e.g. Axio, Premio, X-Trail)" class="ein-input text-xs" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <template x-for="p in catalog" :key="p._id">
+            <div class="ein-card p-4 flex flex-col justify-between space-y-3">
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <span class="font-mono text-[11px] text-slate-500" x-text="p.sku"></span>
+                  <span class="ein-badge text-[10px] capitalize" :class="p.stockQty > 10 ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="p.stockQty + ' in stock'"></span>
+                </div>
+                <h3 class="text-sm font-semibold text-slate-900" x-text="p.name"></h3>
+                <p class="text-[11px] text-slate-500 mt-0.5" x-text="p.brand + (p.oemPartNo ? ' · OEM ' + p.oemPartNo : '')"></p>
+                <p class="text-[11px] text-slate-600 mt-1" x-text="'Fits: ' + (p.compatibleModels || []).join(', ')"></p>
+              </div>
+              <div class="flex items-center justify-between pt-2 border-t border-slate-200/70">
+                <strong class="text-sm tabular-nums text-slate-900" x-text="window.msFmt.bdt(p.wholesalePriceBdt)"></strong>
+                <button type="button" @click="addToCart(p)" :disabled="p.stockQty < 1" class="ein-btn ein-btn-primary text-xs py-1 px-3">+ Add</button>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- Cart & Checkout -->
+      <div class="ein-card p-5 space-y-4 h-fit sticky top-20">
+        <h2 class="text-base font-semibold text-slate-900">Wholesale Cart</h2>
+        <div x-show="cart.length === 0" class="text-xs text-slate-500 py-4 text-center">Add parts from the catalog to build a Purchase Order.</div>
+        <div class="space-y-2.5" x-show="cart.length > 0">
+          <template x-for="(item, idx) in cart" :key="item.sku">
+            <div class="flex items-center justify-between gap-2 text-xs p-2.5 rounded-lg bg-slate-50 border border-slate-200/70">
+              <div class="min-w-0 flex-1">
+                <p class="font-medium text-slate-900 truncate" x-text="item.name"></p>
+                <p class="text-[10px] text-slate-500" x-text="window.msFmt.bdt(item.wholesalePriceBdt) + ' × ' + item.qty"></p>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <input type="number" min="1" :max="item.stockQty" x-model.number="item.qty" class="ein-input py-0.5 px-1.5 w-14 text-xs tabular-nums" />
+                <button type="button" @click="cart.splice(idx, 1)" class="text-red-600 text-xs px-1">&times;</button>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <div x-show="cart.length > 0" class="border-t border-slate-200/80 pt-3 space-y-3 text-xs">
+          <div class="flex justify-between"><span>Subtotal</span><strong x-text="window.msFmt.bdt(cartSubtotal)"></strong></div>
+          <div class="flex justify-between text-slate-500"><span>Delivery (Free ≥ ৳5,000)</span><span x-text="window.msFmt.bdt(cartDelivery)"></span></div>
+          <div class="flex justify-between text-sm font-semibold text-slate-900 pt-1 border-t border-slate-200"><span>Grand Total</span><span x-text="window.msFmt.bdt(cartGrandTotal)"></span></div>
+
+          <div>
+            <label class="block text-[11px] font-medium text-slate-700 mb-1">Payment Mode</label>
+            <select x-model="paymentMode" class="ein-input text-xs">
+              <option value="trade_credit" :disabled="credit?.account?.status !== 'active' || (credit?.account?.availableCreditBdt || 0) < cartGrandTotal">
+                Trade Credit (14–21 Days)
+              </option>
+              <option value="paystation">PayStation Instant Checkout</option>
+              <option value="cod">Cash on Delivery (COD)</option>
+            </select>
+          </div>
+          <button type="button" @click="placeOrder()" :disabled="submitting" class="ein-btn ein-btn-primary w-full py-2 text-xs">
+            <span x-text="submitting ? 'Placing PO...' : 'Place Wholesale Order'"></span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: PURCHASE ORDERS -->
+    <div x-show="tab === 'orders'" x-cloak class="ein-card overflow-x-auto">
+      <div class="px-5 py-4 border-b border-slate-200/80"><h2 class="text-sm font-semibold text-slate-900">Wholesale Purchase Orders</h2></div>
+      <div x-show="orders.length === 0" class="p-8 text-center text-xs text-slate-500">No wholesale purchase orders placed yet.</div>
+      <table x-show="orders.length > 0" class="w-full text-left text-xs">
+        <thead class="border-b border-slate-200/70 text-slate-500">
+          <tr>
+            <th class="p-4">PO # &amp; Items</th>
+            <th class="p-4">Total / Mode</th>
+            <th class="p-4">Due Date</th>
+            <th class="p-4">Delivery / Payment</th>
+            <th class="p-4">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200/70">
+          <template x-for="po in orders" :key="po._id">
+            <tr>
+              <td class="p-4">
+                <p class="font-mono font-semibold text-slate-900" x-text="po.poNumber"></p>
+                <p class="text-[11px] text-slate-500" x-text="(po.items || []).map((i) => i.name + ' x' + i.qty).join(', ')"></p>
+                <span x-show="po.repairOrderId" class="text-[10px] text-emerald-700 font-medium">Linked to Repair Order</span>
+              </td>
+              <td class="p-4">
+                <p class="font-semibold tabular-nums text-slate-900" x-text="window.msFmt.bdt(po.grandTotalBdt)"></p>
+                <p class="text-[11px] text-slate-500 capitalize" x-text="po.paymentMode.replace('_',' ')"></p>
+              </td>
+              <td class="p-4 text-slate-600" x-text="po.creditDueDate ? window.msFmt.date(po.creditDueDate) : '—'"></td>
+              <td class="p-4 space-x-1">
+                <span class="ein-badge capitalize" :class="po.status === 'delivered' ? 'ein-badge-ok' : (po.status === 'cancelled' ? 'ein-badge-err' : 'ein-badge-warn')" x-text="po.status"></span>
+                <span class="ein-badge capitalize" :class="po.paymentStatus === 'paid' ? 'ein-badge-ok' : (po.paymentStatus === 'overdue' ? 'ein-badge-err' : 'ein-badge-sim')" x-text="po.paymentStatus.replace('_',' ')"></span>
+              </td>
+              <td class="p-4 flex flex-wrap gap-1.5">
+                <button type="button" x-show="po.paymentStatus !== 'paid' && po.status !== 'cancelled'" @click="repayPo(po._id)" class="ein-btn ein-btn-primary text-[11px] py-1">Repay via PayStation</button>
+                <button type="button" x-show="po.status === 'pending'" @click="cancelPo(po._id)" class="ein-btn ein-btn-ghost text-[11px] py-1 text-red-700">Cancel</button>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- TAB 3: CREDIT LEDGER -->
+    <div x-show="tab === 'ledger'" x-cloak class="ein-card overflow-x-auto">
+      <div class="px-5 py-4 border-b border-slate-200/80"><h2 class="text-sm font-semibold text-slate-900">Trade Credit Ledger</h2></div>
+      <div x-show="ledger.length === 0" class="p-8 text-center text-xs text-slate-500">No credit ledger transactions yet.</div>
+      <table x-show="ledger.length > 0" class="w-full text-left text-xs">
+        <thead class="border-b border-slate-200/70 text-slate-500">
+          <tr><th class="p-4">Date</th><th class="p-4">Type</th><th class="p-4">Amount</th><th class="p-4">Balance After</th><th class="p-4">Details</th></tr>
+        </thead>
+        <tbody class="divide-y divide-slate-200/70">
+          <template x-for="e in ledger" :key="e._id">
+            <tr>
+              <td class="p-4 text-slate-500" x-text="window.msFmt.datetime(e.createdAt)"></td>
+              <td class="p-4"><span class="ein-badge capitalize" :class="e.amountBdt >= 0 ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="e.type.replace('_',' ')"></span></td>
+              <td class="p-4 font-semibold tabular-nums" :class="e.amountBdt >= 0 ? 'text-emerald-700' : 'text-slate-900'" x-text="(e.amountBdt >= 0 ? '+' : '') + window.msFmt.bdt(e.amountBdt)"></td>
+              <td class="p-4 tabular-nums text-slate-700" x-text="e.balanceAfterBdt !== null ? window.msFmt.bdt(e.balanceAfterBdt) : '—'"></td>
+              <td class="p-4 text-slate-600" x-text="e.note"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <script is:inline>
+    function b2bParts() {
+      return {
+        tab: 'catalog',
+        err: '',
+        msg: '',
+        submitting: false,
+        credit: null,
+        catalog: [],
+        orders: [],
+        ledger: [],
+        cart: [],
+        paymentMode: 'trade_credit',
+        filters: { q: '', category: '', model: '' },
+        get cartSubtotal() { return this.cart.reduce((s, i) => s + (i.wholesalePriceBdt * (Number(i.qty) || 1)), 0); },
+        get cartDelivery() { return this.cartSubtotal >= 5000 || this.cartSubtotal === 0 ? 0 : 150; },
+        get cartGrandTotal() { return this.cartSubtotal + this.cartDelivery; },
+        async load() {
+          this.err = '';
+          try {
+            const [cat, ord, cr] = await Promise.all([
+              window.msApi.get('/api/b2b/catalog'),
+              window.msApi.get('/api/b2b/orders'),
+              window.msApi.get('/api/b2b/credit').catch(() => null),
+            ]);
+            this.catalog = cat.items || [];
+            this.orders = ord.items || [];
+            this.credit = cr;
+            this.ledger = cr?.ledger || [];
+            if (this.credit?.account?.status !== 'active') this.paymentMode = 'paystation';
+          } catch (e) { this.err = e.message; }
+        },
+        async loadCatalog() {
+          const p = new URLSearchParams();
+          if (this.filters.q) p.set('q', this.filters.q);
+          if (this.filters.category) p.set('category', this.filters.category);
+          if (this.filters.model) p.set('model', this.filters.model);
+          try {
+            const d = await window.msApi.get('/api/b2b/catalog?' + p.toString());
+            this.catalog = d.items || [];
+          } catch (e) { this.err = e.message; }
+        },
+        addToCart(p) {
+          const existing = this.cart.find((c) => c.sku === p.sku);
+          if (existing) existing.qty = Math.min(p.stockQty, existing.qty + 1);
+          else this.cart.push({ ...p, qty: 1 });
+        },
+        async placeOrder() {
+          this.err = ''; this.msg = ''; this.submitting = true;
+          try {
+            const res = await window.msApi.post('/api/b2b/orders', {
+              items: this.cart.map((c) => ({ sku: c.sku, qty: c.qty })),
+              paymentMode: this.paymentMode,
+            });
+            this.cart = [];
+            this.msg = `Wholesale Purchase Order ${res.item.poNumber} placed (${window.msFmt.bdt(res.item.grandTotalBdt)}).`;
+            this.tab = 'orders';
+            await this.load();
+          } catch (e) { this.err = e.message; }
+          finally { this.submitting = false; }
+        },
+        async repayPo(poId) {
+          this.err = '';
+          try {
+            const d = await window.msApi.post('/api/b2b/credit/repay', { poId });
+            if (d.paymentUrl) window.location.href = d.paymentUrl;
+          } catch (e) { this.err = e.message; }
+        },
+        async cancelPo(poId) {
+          this.err = ''; this.msg = '';
+          try {
+            await window.msApi.patch('/api/b2b/orders/' + poId, { status: 'cancelled', note: 'Cancelled by garage' });
+            this.msg = 'Purchase order cancelled and trade credit restored.';
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>

@@ -1,0 +1,185 @@
+---
+import AppLayout from '../layouts/AppLayout.astro';
+---
+<AppLayout title="Bank & Insurer Underwriting Desk" description="Unified partner desk for underwriting garage credit lines (with live MotoSheba Credit Scores), vehicle-backed loans, and insurance quotes/claims." active="provider" robots="noindex,nofollow">
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10" x-data="underwritingDesk()" x-init="load()">
+    <div class="flex flex-wrap items-center justify-between gap-4 mb-6">
+      <div>
+        <div class="flex items-center gap-2 mb-1">
+          <h1 class="text-2xl font-semibold text-slate-900">Bank &amp; Insurer Underwriting Desk</h1>
+          <span class="ein-badge ein-badge-ok">MotoSheba Credit Engine Live</span>
+        </div>
+        <p class="text-sm text-slate-500">Underwrite garage working-capital credit lines using verified invoice &amp; parts-repayment scores, review vehicle-backed loans, and manage insurance quotes/claims.</p>
+      </div>
+      <a href="/matcher" class="ein-btn ein-btn-secondary text-xs">Manage Product Rules</a>
+    </div>
+
+    <div x-show="err" x-cloak class="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700" x-text="err"></div>
+    <div x-show="msg" x-cloak class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800" x-text="msg"></div>
+
+    <!-- 3 Unified Partner Tabs -->
+    <div class="flex flex-wrap gap-2 mb-6 border-b border-slate-200/80 pb-3">
+      <button type="button" @click="tab = 'garage_credit'" class="ein-btn text-xs" :class="tab === 'garage_credit' ? 'ein-btn-primary' : 'ein-btn-ghost'">Garage Credit Lines (<span x-text="garageFin.length"></span>)</button>
+      <button type="button" @click="tab = 'vehicle_loans'" class="ein-btn text-xs" :class="tab === 'vehicle_loans' ? 'ein-btn-primary' : 'ein-btn-ghost'">Vehicle-Backed Loans (<span x-text="vehicleLoans.length"></span>)</button>
+      <button type="button" @click="tab = 'insurance'" class="ein-btn text-xs" :class="tab === 'insurance' ? 'ein-btn-primary' : 'ein-btn-ghost'">Insurance Quotes &amp; Claims (<span x-text="quotes.length + claims.length"></span>)</button>
+    </div>
+
+    <!-- TAB 1: GARAGE CREDIT LINES (ENRICHED WITH LIVE 0-100 MOTOSHEBA CREDIT SCORE) -->
+    <div x-show="tab === 'garage_credit'" x-cloak class="space-y-4">
+      <div x-show="garageFin.length === 0" class="ein-card p-8 text-center text-xs text-slate-500">No garage financing applications submitted yet.</div>
+      <template x-for="app in garageFin" :key="app._id">
+        <div class="ein-card p-5 space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <span class="font-mono text-xs text-slate-500" x-text="app.applicationRef"></span>
+              <h2 class="text-base font-semibold text-slate-900" x-text="app.garageName + ' — Requested ' + window.msFmt.bdt(app.requestedAmount)"></h2>
+              <p class="text-xs text-slate-500 capitalize" x-text="app.financingType.replace('_',' ') + ' · ' + app.tenureMonths + ' months · Purpose: ' + app.purpose"></p>
+            </div>
+            <span class="ein-badge" :class="['Approved','Disbursed'].includes(app.status) ? 'ein-badge-ok' : (app.status === 'Rejected' ? 'ein-badge-err' : 'ein-badge-warn')" x-text="app.status"></span>
+          </div>
+
+          <!-- Bank Dossier Strip -->
+          <div class="grid grid-cols-2 sm:grid-cols-6 gap-2.5 p-3.5 rounded-xl bg-slate-900 text-white text-xs">
+            <div>
+              <p class="text-slate-400 text-[10px]">Credit Score</p>
+              <p class="text-lg font-bold tabular-nums">
+                <span x-text="creditOf(app.garageId)?.creditScore ?? '—'"></span><span class="text-[11px] font-normal text-slate-400">/100</span>
+              </p>
+            </div>
+            <div>
+              <p class="text-slate-400 text-[10px]">Risk Grade</p>
+              <p class="text-base font-bold text-emerald-400" x-text="'Grade ' + (creditOf(app.garageId)?.riskGrade || 'D')"></p>
+            </div>
+            <div>
+              <p class="text-slate-400 text-[10px]">30d Verified Vol</p>
+              <p class="font-semibold tabular-nums" x-text="window.msFmt.bdt(creditOf(app.garageId)?.metrics?.volume30d || 0)"></p>
+            </div>
+            <div>
+              <p class="text-slate-400 text-[10px]">90d Verified Vol</p>
+              <p class="font-semibold tabular-nums" x-text="window.msFmt.bdt(creditOf(app.garageId)?.metrics?.volume90d || 0)"></p>
+            </div>
+            <div>
+              <p class="text-slate-400 text-[10px]">Parts On-Time %</p>
+              <p class="font-semibold" x-text="(creditOf(app.garageId)?.metrics?.repaymentRatePct ?? 100) + '%'"></p>
+            </div>
+            <div>
+              <p class="text-slate-400 text-[10px]">KYC / Disputes</p>
+              <p class="font-semibold" x-text="(creditOf(app.garageId)?.kycVerified ? 'KYC ✓' : 'No KYC') + ' · ' + (creditOf(app.garageId)?.metrics?.openComplaints ?? 0) + ' open'"></p>
+            </div>
+          </div>
+
+          <!-- Inline Bank Underwriting Decisions -->
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
+            <a href="/garage-financing" class="ein-btn ein-btn-secondary text-xs py-1">Inspect Invoices &amp; Docs</a>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" @click="decideGarageFin(app._id, 'Approved')" class="ein-btn ein-btn-primary text-xs py-1">Approve</button>
+              <button type="button" @click="decideGarageFin(app._id, 'Disbursed')" class="ein-btn ein-btn-secondary text-xs py-1">Mark Disbursed</button>
+              <button type="button" @click="decideGarageFin(app._id, 'Rejected')" class="ein-btn ein-btn-ghost text-xs py-1 text-red-700">Reject</button>
+            </div>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <!-- TAB 2: VEHICLE-BACKED LOANS -->
+    <div x-show="tab === 'vehicle_loans'" x-cloak class="space-y-3">
+      <div class="flex justify-end"><a href="/vehicle-loans" class="ein-btn ein-btn-primary text-xs">Open Full Ownership Verification Desk</a></div>
+      <div x-show="vehicleLoans.length === 0" class="ein-card p-8 text-center text-xs text-slate-500">No vehicle-backed loan applications.</div>
+      <template x-for="l in vehicleLoans" :key="l._id">
+        <div class="ein-card p-5 flex flex-wrap items-center justify-between gap-4 text-xs">
+          <div>
+            <span class="font-mono text-slate-500" x-text="l.applicationRef"></span>
+            <p class="font-semibold text-sm text-slate-900" x-text="l.ownerName + ' — ' + window.msFmt.bdt(l.requestedAmount)"></p>
+            <p class="text-slate-500" x-text="(l.submittedVehicleInfo?.year || '') + ' ' + (l.submittedVehicleInfo?.make || '') + ' ' + (l.submittedVehicleInfo?.model || '') + ' (' + (l.submittedVehicleInfo?.registrationNumber || '') + ')'"></p>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="ein-badge" :class="l.verifiedVehicleInfo?.ownershipVerified ? 'ein-badge-ok' : 'ein-badge-warn'" x-text="l.verifiedVehicleInfo?.ownershipVerified ? 'Ownership Verified' : 'Pending Verification'"></span>
+            <span class="ein-badge ein-badge-sim" x-text="l.status"></span>
+            <a href="/vehicle-loans" class="ein-btn ein-btn-primary text-xs py-1">Review</a>
+          </div>
+        </div>
+      </template>
+    </div>
+
+    <!-- TAB 3: INSURANCE QUOTES & FNOL CLAIMS -->
+    <div x-show="tab === 'insurance'" x-cloak class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="ein-card p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-slate-900">Insurance Quote Requests (<span x-text="quotes.length"></span>)</h2>
+          <a href="/insurance-hub" class="ein-btn ein-btn-secondary text-xs py-1">Submit Quotations</a>
+        </div>
+        <div x-show="quotes.length === 0" class="text-xs text-slate-500">No quote requests.</div>
+        <template x-for="q in quotes.slice(0, 8)" :key="q._id">
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 text-xs flex justify-between items-center">
+            <div>
+              <p class="font-semibold text-slate-900" x-text="q.quoteRef + ' · ' + q.vehicleLabel"></p>
+              <p class="text-slate-500" x-text="q.customerName + ' · ' + q.coverageType"></p>
+            </div>
+            <span class="ein-badge capitalize ein-badge-warn" x-text="q.status"></span>
+          </div>
+        </template>
+      </div>
+
+      <div class="ein-card p-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-slate-900">FNOL Claims &amp; Garage Assignment (<span x-text="claims.length"></span>)</h2>
+          <a href="/insurance-hub" class="ein-btn ein-btn-primary text-xs py-1">Assess &amp; Assign Garage</a>
+        </div>
+        <div x-show="claims.length === 0" class="text-xs text-slate-500">No FNOL claims.</div>
+        <template x-for="c in claims.slice(0, 8)" :key="c._id">
+          <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/70 text-xs flex justify-between items-center">
+            <div>
+              <p class="font-semibold text-slate-900" x-text="c.claimNumber + ' · ' + c.incidentType"></p>
+              <p class="text-slate-500" x-text="c.customerName + ' · Est. ' + window.msFmt.bdt(c.estimatedDamageBdt)"></p>
+            </div>
+            <span class="ein-badge ein-badge-warn" x-text="c.status"></span>
+          </div>
+        </template>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    function underwritingDesk() {
+      return {
+        tab: 'garage_credit',
+        err: '',
+        msg: '',
+        garageFin: [],
+        creditAccounts: [],
+        vehicleLoans: [],
+        quotes: [],
+        claims: [],
+        creditOf(garageId) {
+          return this.creditAccounts.find((c) => c.garageId === garageId) || null;
+        },
+        async load() {
+          this.err = '';
+          try {
+            const [gf, cr, vl, q, cl] = await Promise.all([
+              window.msApi.get('/api/garage-financing').catch(() => ({ items: [] })),
+              window.msApi.get('/api/b2b/credit?all=true').catch(() => ({ items: [] })),
+              window.msApi.get('/api/vehicle-loans').catch(() => ({ items: [] })),
+              window.msApi.get('/api/insurance/quotes').catch(() => ({ items: [] })),
+              window.msApi.get('/api/insurance/claims').catch(() => ({ items: [] })),
+            ]);
+            this.garageFin = gf.items || [];
+            this.creditAccounts = cr.items || [];
+            this.vehicleLoans = vl.items || [];
+            this.quotes = q.items || [];
+            this.claims = cl.items || [];
+          } catch (e) { this.err = e.message; }
+        },
+        async decideGarageFin(appId, status) {
+          this.err = ''; this.msg = '';
+          const remarks = prompt(`Remarks for marking application ${status}:`) || `Marked ${status} from Bank Underwriting Desk.`;
+          try {
+            await window.msApi.patch('/api/garage-financing/' + appId, { action: 'review_status', status, remarks });
+            this.msg = `Garage financing application updated to ${status}.`;
+            await this.load();
+          } catch (e) { this.err = e.message; }
+        },
+      };
+    }
+  </script>
+</AppLayout>
